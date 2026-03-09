@@ -1,157 +1,161 @@
-import { useId, useState } from 'react'
-import '../styles/auth.css'
+import type { CSSProperties, FormEvent } from 'react'
 
-function CapIcon() {
-  return (
-    <div className="auth__cap" aria-hidden="true">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-        <path
-          d="M12 3L1.5 8.5L12 14l10.5-5.5L12 3Z"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M5 11v5c0 1.2 3.1 3 7 3s7-1.8 7-3v-5"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </div>
-  )
-}
-
-function MailIcon() {
-  return (
-    <svg className="auth__inputIcon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M4.5 7.5h15v9h-15v-9Z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M5.2 8.1 12 12.9l6.8-4.8"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function EyeIcon({ open }: { open: boolean }) {
-  return (
-    <svg className="auth__eyeIcon" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path
-        d="M2.5 12s3.5-7 9.5-7 9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      />
-      {!open && (
-        <path
-          d="M4 20 20 4"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-        />
-      )}
-    </svg>
-  )
+const bodyStyle: CSSProperties = {
+  ['--checkbox-tick-svg' as string]:
+    "url('data:image/svg+xml,%3csvg viewBox=%270 0 16 16%27 fill=%27rgb(255,255,255)%27 xmlns=%27http://www.w3.org/2000/svg%27%3e%3cpath d=%27M12.207 4.793a1 1 0 010 1.414l-5 5a1 1 0 01-1.414 0l-2-2a1 1 0 011.414-1.414L6.5 9.086l4.293-4.293a1 1 0 011.414 0z%27/%3e%3c/svg%3e')",
 }
 
 export default function Login() {
-  const emailId = useId()
-  const passwordId = useId()
-  const keepId = useId()
-
-  const [showPassword, setShowPassword] = useState(false)
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+  }
 
   return (
-    <div className="auth">
-      <div className="auth__bg" aria-hidden="true" />
-      <div className="auth__card" role="main" aria-label="Sign in">
-        <CapIcon />
+    <div
+      className="font-display text-[#111318] bg-background-light dark:bg-background-dark dark:text-white overflow-x-hidden antialiased flex flex-col min-h-screen"
+      style={bodyStyle}
+    >
+      <div className="relative flex flex-1 w-full h-full min-h-screen flex-col">
+        {/* Background Image & Overlay */}
+        <div className="absolute inset-0 z-0">
+          <div className="absolute inset-0 bg-primary/20 mix-blend-multiply z-10" />
+          <div className="absolute inset-0 bg-black/40 z-10" />
+          <div
+            className="h-full w-full bg-cover bg-center bg-no-repeat"
+            style={{
+              backgroundImage:
+                'url(\"https://lh3.googleusercontent.com/aida-public/AB6AXuDBLE9TZBlp3D4dF3FiS0vx8CHb0D33Ln_bQCeMdO7mRIoKh7r0WxKxyeB55QU6yiD9hdz3yJab4jnZvJRr2bBk-r8zisYT_-sbv6k4T57W2hTbBG_TGJx-vaI7SqkfRz8NBGR0u3GFrqhailPkyyOTwHu9Iv3Nr1HoAHyzSjA3Njzr5lxqgkJtUCDKbIGytZX8hqwYS7mwAi86mkGSrY5hP90TSAe7J-M1Wsxn3wtIZTzvidIRDIxDZURLrhbSmj-_JH-6KmcIdqR8\")',
+            }}
+            aria-hidden="true"
+          />
+        </div>
 
-        <h1 className="auth__title">Sign in to UniIdeas</h1>
-        <p className="auth__subtitle">Manage and submit your improvement ideas.</p>
+        {/* Layout Container */}
+        <div className="relative z-20 flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
+          {/* Login Card */}
+          <div className="w-full max-w-[480px] bg-white dark:bg-[#1a202c] rounded-xl shadow-2xl overflow-hidden ring-1 ring-black/5">
+            <div className="p-8 sm:p-10">
+              {/* Header Section */}
+              <div className="flex flex-col items-center text-center mb-8 space-y-2">
+                <div className="flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary mb-2">
+                  <span className="material-symbols-outlined" style={{ fontSize: 36 }}>
+                    school
+                  </span>
+                </div>
+                <h1 className="text-3xl font-bold tracking-tight text-[#111318] dark:text-white">
+                  Sign in to UniIdeas
+                </h1>
+                <p className="text-[#616f89] dark:text-gray-400 text-base font-normal max-w-xs mx-auto">
+                  Manage and submit your improvement ideas.
+                </p>
+              </div>
 
-        <form className="auth__form" onSubmit={(e) => e.preventDefault()}>
-          <label className="auth__label" htmlFor={emailId}>
-            Institutional Email
-          </label>
-          <div className="auth__inputWrap">
-            <MailIcon />
-            <input
-              id={emailId}
-              name="email"
-              type="email"
-              className="auth__input"
-              placeholder="user@university.edu"
-              autoComplete="email"
-            />
+              {/* Login Form */}
+              <form className="space-y-6" method="POST" onSubmit={handleSubmit}>
+                {/* Email Input */}
+                <div className="flex flex-col gap-2">
+                  <label
+                    className="text-[#111318] dark:text-gray-200 text-sm font-medium leading-normal"
+                    htmlFor="email"
+                  >
+                    Institutional Email
+                  </label>
+                  <input
+                    id="email"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    placeholder="user@university.edu"
+                    className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-[#111318] dark:text-white focus:outline-0 focus:ring-2 focus:ring-primary/20 border border-[#dbdfe6] dark:border-gray-600 bg-white dark:bg-gray-800 focus:border-primary h-12 placeholder:text-[#616f89] px-[15px] text-base font-normal leading-normal transition-colors"
+                  />
+                </div>
+
+                {/* Password Input */}
+                <div className="flex flex-col gap-2">
+                  <label
+                    className="text-[#111318] dark:text-gray-200 text-sm font-medium leading-normal"
+                    htmlFor="password"
+                  >
+                    Password
+                  </label>
+                  <div className="flex w-full flex-1 items-stretch rounded-lg group focus-within:ring-2 focus-within:ring-primary/20 transition-shadow">
+                    <input
+                      id="password"
+                      name="password"
+                      type="password"
+                      autoComplete="current-password"
+                      required
+                      placeholder="••••••••"
+                      className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-l-lg rounded-r-none border border-r-0 border-[#dbdfe6] dark:border-gray-600 bg-white dark:bg-gray-800 focus:border-primary focus:ring-0 focus:z-10 h-12 placeholder:text-[#616f89] pl-[15px] pr-2 text-[#111318] dark:text-white text-base font-normal leading-normal"
+                    />
+                    <div className="text-[#616f89] dark:text-gray-400 flex border border-l-0 border-[#dbdfe6] dark:border-gray-600 bg-white dark:bg-gray-800 items-center justify-center pr-[15px] pl-2 rounded-r-lg cursor-pointer hover:text-primary transition-colors group-focus-within:border-primary group-focus-within:z-10">
+                      <span className="material-symbols-outlined" style={{ fontSize: 24 }}>
+                        visibility
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Actions Row */}
+                <div className="flex items-center justify-between">
+                  <label className="flex gap-x-3 items-center cursor-pointer group">
+                    <input
+                      id="remember-me"
+                      name="remember-me"
+                      type="checkbox"
+                      className="h-5 w-5 rounded border-[#dbdfe6] dark:border-gray-600 border-2 bg-transparent text-primary focus:ring-0 focus:ring-offset-0 focus:border-primary focus:outline-none transition-all cursor-pointer"
+                    />
+                    <span className="text-[#111318] dark:text-gray-300 text-sm font-normal leading-normal group-hover:text-primary transition-colors">
+                      Keep me logged in
+                    </span>
+                  </label>
+                  <a
+                    href="#"
+                    className="text-sm font-medium text-primary hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
+                  >
+                    Forgot password?
+                  </a>
+                </div>
+
+                {/* Submit Button */}
+                <div>
+                  <button
+                    type="submit"
+                    className="flex w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg h-12 px-5 bg-primary hover:bg-blue-700 text-white text-base font-bold leading-normal tracking-[0.015em] transition-all shadow-md hover:shadow-lg active:scale-[0.98]"
+                  >
+                    <span className="truncate">Sign In</span>
+                  </button>
+                </div>
+              </form>
+
+              {/* Footer Info */}
+              <div className="mt-8 border-t border-gray-100 dark:border-gray-700 pt-6">
+                <div className="flex flex-col items-center justify-center gap-3">
+                  <p className="text-xs text-[#616f89] dark:text-gray-500 text-center">
+                    © 2024 University Name. All rights reserved.
+                  </p>
+                  <div className="flex items-center gap-4">
+                    <a
+                      href="#"
+                      className="text-xs font-medium text-[#616f89] dark:text-gray-500 hover:text-primary transition-colors"
+                    >
+                      IT Support
+                    </a>
+                    <span className="h-1 w-1 rounded-full bg-gray-300 dark:bg-gray-600" />
+                    <a
+                      href="#"
+                      className="text-xs font-medium text-[#616f89] dark:text-gray-500 hover:text-primary transition-colors"
+                    >
+                      Privacy Policy
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-
-          <label className="auth__label" htmlFor={passwordId}>
-            Password
-          </label>
-          <div className="auth__inputWrap">
-            <input
-              id={passwordId}
-              name="password"
-              type={showPassword ? 'text' : 'password'}
-              className="auth__input auth__input--noLeftIcon"
-              placeholder="••••••••"
-              autoComplete="current-password"
-            />
-            <button
-              type="button"
-              className="auth__eyeBtn"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-            >
-              <EyeIcon open={showPassword} />
-            </button>
-          </div>
-
-          <div className="auth__row">
-            <label className="auth__checkbox">
-              <input id={keepId} type="checkbox" />
-              <span>Keep me logged in</span>
-            </label>
-            <a className="auth__link" href="#">
-              Forgot password?
-            </a>
-          </div>
-
-          <button className="auth__submit" type="submit">
-            Sign In
-          </button>
-        </form>
-
-        <div className="auth__divider" />
-
-        <footer className="auth__footer">
-          <div className="auth__copyright">© 2024 University Name. All rights reserved.</div>
-          <div className="auth__footerLinks">
-            <a className="auth__link" href="#">
-              IT Support
-            </a>
-            <span className="auth__dot">•</span>
-            <a className="auth__link" href="#">
-              Privacy Policy
-            </a>
-          </div>
-        </footer>
+        </div>
       </div>
     </div>
   )
 }
-
