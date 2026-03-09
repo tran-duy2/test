@@ -1,8 +1,8 @@
-import Home from './pages/Home'
 import './App.css'
+import Login from './pages/Login'
 
 function App() {
-  return <Home />
+  return <Login />
 }
 
 export default App
