@@ -1,4 +1,8 @@
+import { useState } from 'react'
+import SubmitIdea from './SubmitIdea'
+
 const IdeaFeed = () => {
+  const [showSubmitModal, setShowSubmitModal] = useState(false)
   return (
     <div className="font-display bg-background-light dark:bg-background-dark text-[#111318] dark:text-white">
       <div className="relative flex h-screen w-full overflow-hidden">
@@ -88,7 +92,11 @@ const IdeaFeed = () => {
                     Browse and vote on improvement ideas from staff and students.
                   </p>
                 </div>
-                <button className="flex shrink-0 items-center justify-center rounded-lg h-10 px-5 bg-primary hover:bg-primary-hover text-white text-sm font-bold shadow-sm transition-colors gap-2">
+                <button
+                  className="flex shrink-0 items-center justify-center rounded-lg h-10 px-5 bg-primary hover:bg-primary-hover text-white text-sm font-bold shadow-sm transition-colors gap-2"
+                  type="button"
+                  onClick={() => setShowSubmitModal(true)}
+                >
                   <span className="material-symbols-outlined text-[20px]">add</span>
                   <span>Submit New Idea</span>
                 </button>
@@ -338,6 +346,12 @@ const IdeaFeed = () => {
           </div>
         </div>
       </div>
+
+      {showSubmitModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <SubmitIdea onCancel={() => setShowSubmitModal(false)} onAgree={() => setShowSubmitModal(false)} />
+        </div>
+      )}
     </div>
   )
 }

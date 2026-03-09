@@ -1,7 +1,19 @@
 import './App.css'
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom'
 import Login from './pages/Login'
 import IdeaFeed from './pages/IdeaFeed'
+import IdeaDetails from './pages/IdeaDetails'
+import SubmitIdea from './pages/SubmitIdea'
+
+function SubmitIdeaRoute() {
+  const navigate = useNavigate()
+  return (
+    <SubmitIdea
+      onCancel={() => navigate(-1)}
+      onAgree={() => navigate(-1)}
+    />
+  )
+}
 
 function App() {
   return (
@@ -9,6 +21,8 @@ function App() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/feed" element={<IdeaFeed />} />
+        <Route path="/ideas/:id" element={<IdeaDetails />} />
+        <Route path="/submit" element={<SubmitIdeaRoute />} />
         {/* Mặc định chuyển / về /login (sau này bạn đổi tuỳ ý) */}
         <Route path="/" element={<Navigate to="/login" replace />} />
       </Routes>
