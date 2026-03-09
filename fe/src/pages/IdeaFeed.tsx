@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import SubmitIdea from './SubmitIdea'
 
 const IdeaFeed = () => {
   const [showSubmitModal, setShowSubmitModal] = useState(false)
+  const navigate = useNavigate()
   return (
     <div className="font-display bg-background-light dark:bg-background-dark text-[#111318] dark:text-white">
       <div className="relative flex h-screen w-full overflow-hidden">
@@ -352,7 +354,13 @@ const IdeaFeed = () => {
 
       {showSubmitModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
-          <SubmitIdea onCancel={() => setShowSubmitModal(false)} onAgree={() => setShowSubmitModal(false)} />
+          <SubmitIdea
+            onCancel={() => setShowSubmitModal(false)}
+            onAgree={() => {
+              setShowSubmitModal(false)
+              navigate('/ideas/new')
+            }}
+          />
         </div>
       )}
     </div>

@@ -1,4 +1,14 @@
+import { useNavigate } from 'react-router-dom'
+
 const SubmitIdeaForm = () => {
+  const navigate = useNavigate()
+
+  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    // Sau này sẽ gọi API; hiện tạm điều hướng về trang feed
+    navigate('/feed')
+  }
+
   return (
     <div className="min-h-screen bg-background-light px-4 py-8 text-[#111318] font-display">
       <main className="mx-auto flex max-w-3xl flex-col gap-5">
@@ -15,7 +25,10 @@ const SubmitIdeaForm = () => {
           </div>
         </header>
 
-        <form className="space-y-5 rounded-xl border border-[#e2e5ef] bg-white px-6 py-5 shadow-sm">
+        <form
+          className="space-y-5 rounded-xl border border-[#e2e5ef] bg-white px-6 py-5 shadow-sm"
+          onSubmit={handleSubmit}
+        >
           {/* Title */}
           <div className="space-y-1">
             <label className="text-[12px] font-semibold uppercase tracking-wide text-[#6b7280]">
@@ -126,6 +139,7 @@ const SubmitIdeaForm = () => {
               <button
                 type="button"
                 className="rounded-full border border-[#d1d5db] bg-white px-4 py-2 text-[13px] font-medium text-[#374151] hover:bg-gray-50"
+                onClick={() => navigate(-1)}
               >
                 Cancel
               </button>
