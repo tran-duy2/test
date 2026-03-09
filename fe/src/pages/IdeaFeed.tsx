@@ -140,13 +140,16 @@ const IdeaFeed = () => {
                 <div className="flex gap-8">
                   <button className="relative pb-4 px-1 text-primary dark:text-blue-400 text-sm font-bold transition-colors">
                     Most Popular
-                    <div className="absolute bottom-0 left-0 w-full h-[3px] bg-primary rounded-t-full" />
+                    <div className="absolute bottom-0 left-0 h-[3px] w-full rounded-t-full bg-primary" />
                   </button>
                   <button className="relative pb-4 px-1 text-[#616f89] dark:text-gray-400 hover:text-[#111318] dark:hover:text-gray-200 text-sm font-bold transition-colors">
                     Most Viewed
                   </button>
                   <button className="relative pb-4 px-1 text-[#616f89] dark:text-gray-400 hover:text-[#111318] dark:hover:text-gray-200 text-sm font-bold transition-colors">
                     Latest
+                  </button>
+                  <button className="relative pb-4 px-1 text-[#616f89] dark:text-gray-400 hover:text-[#111318] dark:hover:text-gray-200 text-sm font-bold transition-colors">
+                    Latest Comments
                   </button>
                 </div>
               </div>

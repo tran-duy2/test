@@ -8,13 +8,14 @@ import AdminConfig from './pages/AdminConfig'
 import CategoryManagement from './pages/CategoryManagement'
 import AnalyticsDashboard from './pages/AnalyticsDashboard'
 import DataExport from './pages/DataExport'
+import SubmitIdeaForm from './pages/SubmitIdeaForm'
 
 function SubmitIdeaRoute() {
   const navigate = useNavigate()
   return (
     <SubmitIdea
       onCancel={() => navigate(-1)}
-      onAgree={() => navigate(-1)}
+      onAgree={() => navigate('/ideas/new')}
     />
   )
 }
@@ -31,6 +32,7 @@ function App() {
         <Route path="/categories" element={<CategoryManagement />} />
         <Route path="/analytics" element={<AnalyticsDashboard />} />
         <Route path="/reports/export" element={<DataExport />} />
+        <Route path="/ideas/new" element={<SubmitIdeaForm />} />
         {/* Mặc định chuyển / về /login (sau này bạn đổi tuỳ ý) */}
         <Route path="/" element={<Navigate to="/login" replace />} />
       </Routes>
