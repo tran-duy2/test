@@ -5,6 +5,7 @@ import IdeaFeed from './pages/IdeaFeed'
 import IdeaDetails from './pages/IdeaDetails'
 import SubmitIdea from './pages/SubmitIdea'
 import AdminConfig from './pages/AdminConfig'
+import CategoryManagement from './pages/CategoryManagement'
 
 function SubmitIdeaRoute() {
   const navigate = useNavigate()
@@ -25,6 +26,7 @@ function App() {
         <Route path="/ideas/:id" element={<IdeaDetails />} />
         <Route path="/submit" element={<SubmitIdeaRoute />} />
         <Route path="/admin/config" element={<AdminConfig />} />
+        <Route path="/categories" element={<CategoryManagement />} />
         {/* Mặc định chuyển / về /login (sau này bạn đổi tuỳ ý) */}
         <Route path="/" element={<Navigate to="/login" replace />} />
       </Routes>
