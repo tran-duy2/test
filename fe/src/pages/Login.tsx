@@ -12,7 +12,7 @@ export default function Login() {
 
   return (
     <div
-      className="font-display text-[#111318] bg-background-light dark:bg-background-dark dark:text-white overflow-x-hidden antialiased flex flex-col min-h-screen"
+      className="font-display text-[#111318] bg-background-light dark:bg-background-dark dark:text-white overflow-x-hidden overflow-y-hidden antialiased flex flex-col min-h-screen h-screen"
       style={bodyStyle}
     >
       <div className="relative flex flex-1 w-full h-full min-h-screen flex-col">
