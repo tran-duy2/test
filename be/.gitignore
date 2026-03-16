@@ -6,7 +6,7 @@ yarn.lock
 # Build output
 dist/
 build/
-
+docs/
 # Environment variables
 .env
 .env.local

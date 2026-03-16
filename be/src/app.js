@@ -1,11 +1,15 @@
 import express from "express";
-
-function createApp({ controllers } = {}) {
+import { errorMiddleware } from "./middleware/error.middleware.js";
+function createApp({ configure } = {}) {
   const app = express();
 
   app.use(express.json());
 
-  // Nếu bạn có middleware/logging… đặt ở đây
+   if (typeof configure === "function") {
+    configure(app);
+  }
+
+  app.use(errorMiddleware);
 
   return app;
 }
