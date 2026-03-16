@@ -1,4 +1,4 @@
-import { ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { APP_NAME } from '../utils/constants';
 
 interface LayoutProps {

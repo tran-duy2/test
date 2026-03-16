@@ -8,7 +8,7 @@ export interface User {
 
 export interface ApiResponse<T> {
   success: boolean;
-  data?: T;
-  message?: string;
-  error?: string;
+  data?: T | undefined;
+  message?: string | undefined;
+  error?: string | undefined;
 }

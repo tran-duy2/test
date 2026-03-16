@@ -4,12 +4,18 @@ import { createApp } from "./app.js";
 import { createContainer } from "./container.js";
 
 const DEFAULT_PORT = 3000;
-const port = Number(process.env.PORT ?? DEFAULT_PORT);
-const container = createContainer();
-const app = createApp();
 
-registerRoutes(app, {
-  identityController: container.controllers.identityController,
+const port = Number(process.env.PORT ?? DEFAULT_PORT);
+
+const container = createContainer();
+const app = createApp({
+  configure(appInstance) {
+    registerRoutes(appInstance, {
+      identityController: container.controllers.identityController,
+      academicYearController: container.controllers.academicYearController,
+      categoryController: container.controllers.categoryController,
+    });
+  },
 });
 let server;
 
@@ -31,29 +37,4 @@ async function shutdown(signal) {
 
   await container.database.mongoClient.disconnect();
   process.exit(0);
-}
-
-process.on("SIGINT", () => {
-  void shutdown("SIGINT");
-});
-
-process.on("SIGTERM", () => {
-  void shutdown("SIGTERM");
-});
-
-try {
-  await container.database.mongoClient.connect();
-  console.log("MongoDB connected");
-
-  server = app.listen(port, () => {
-    console.log(`Backend service is listening on http://localhost:${port}`);
-  });
-
-  server.on("error", (error) => {
-    console.error("Failed to start backend service:", error);
-    process.exit(1);
-  });
-} catch (error) {
-  console.error("Failed to connect to MongoDB:", error);
-  process.exit(1);
 }

@@ -1,0 +1,32 @@
+import Category from "./category.schema.js";
+
+async function create(data) {
+  return Category.create(data);
+}
+
+async function findByNormalizedName(nameLower) {
+  return Category.findOne({ nameLower: String(nameLower || "").trim() });
+}
+
+async function findAll({ page = 1, limit = 20, sort = { createdAt: -1 } } = {}) {
+  const skip = (page - 1) * limit;
+
+  const [items, total] = await Promise.all([
+    Category.find({}).sort(sort).skip(skip).limit(limit),
+    Category.countDocuments({}),
+  ]);
+
+  return {
+    items,
+    page,
+    limit,
+    total,
+    totalPages: total === 0 ? 0 : Math.ceil(total / limit),
+  };
+}
+
+export const categoryRepo = {
+  create,
+  findByNormalizedName,
+  findAll,
+};
