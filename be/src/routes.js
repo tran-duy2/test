@@ -1,6 +1,6 @@
+import { createIdentityRouter } from "./modules/identity-access/identity.routes.js";
+
 function registerRoutes(app, { identityController }) {
-      app.post("/auth/login", (request, response) => {
-    identityController.login(request, response);
-  });
+  app.use("/auth", createIdentityRouter({ identityController }));
 }
 export { registerRoutes };

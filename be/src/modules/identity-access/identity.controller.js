@@ -2,6 +2,7 @@ export class IdentityController {
   constructor({ authService }) {
     this.authService = authService;
     this.login = this.login.bind(this);
+    this.logout = this.logout.bind(this);
   }
 
   async login(req, res) {
@@ -32,4 +33,21 @@ export class IdentityController {
       });
     }
   }
+  async logout(req, res) {
+    const logoutAudit = {
+      event: "AUTH_LOGOUT",
+      userId: req.user?.userId ?? null,
+      timestamp: new Date().toISOString(),
+      ip: req.ip,
+      userAgent: req.get("user-agent") || null,
+    };
+
+    console.info("Logout audit", logoutAudit);
+
+    return res.status(200).json({
+      message: "Dang xuat thanh cong.",
+    });
+  }
 }
+
+    
