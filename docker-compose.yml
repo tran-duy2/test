@@ -1,0 +1,43 @@
+name: comp1640-2
+
+services:
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: comp1640-fe-2
+    ports:
+      - "5173:80"
+    depends_on:
+      - backend
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: comp1640-be-2
+    depends_on:
+      - mongo
+    env_file:
+      - ./backend/.env
+    environment:
+      PORT: 3000
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./backend:/app
+      - backend_node_modules:/app/node_modules
+    stdin_open: true
+    tty: true
+
+  mongo:
+    image: mongo:8
+    container_name: comp1640-mongo-2
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data_comp1640:/data/db
+
+volumes:
+  backend_node_modules:
+  mongo_data_comp1640:
