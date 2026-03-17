@@ -151,7 +151,7 @@ const AnalyticsDashboard = () => {
                   { label: 'Science', value: 85 },
                   { label: 'Law', value: 35 },
                   { label: 'Med', value: 55 },
-                ].map((item, idx) => (
+                ].map((item) => (
                   <div key={item.label} className="flex flex-col items-center gap-2">
                     <div className="flex h-40 w-8 items-end rounded-full bg-[#e5e7eb]">
                       <div
@@ -240,4 +240,3 @@ const AnalyticsDashboard = () => {
 }
 
 export default AnalyticsDashboard
-
