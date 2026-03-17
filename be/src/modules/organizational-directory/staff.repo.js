@@ -1,13 +1,97 @@
 import Staff from "./staff.schema.js";
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
 
-async function findByEmail(email) {
+function buildListQuery({ q, departmentId, role, status } = {}) {
+  const query = {};
+
+  if (departmentId) {
+    query.departmentId = departmentId;
+  }
+
+  if (role) {
+    query.role = role;
+  }
+
+  if (status) {
+    query.status = status;
+  }
+
+  const keyword = String(q || "").trim();
+  if (keyword) {
+    const pattern = new RegExp(escapeRegex(keyword), "i");
+    query.$or = [{ email: pattern }, { displayName: pattern }];
+  }
+
+  return query;
+}
+
+async function findByEmail(email, { includePassword = true } = {}) {
   const normalized = String(email || "").trim().toLowerCase();
-  // Nếu schema có select:false cho passwordHash, thì cần .select("+passwordHash")
-  return Staff.findOne({ email: normalized }).select("+passwordHash");
+  let query = Staff.findOne({ email: normalized });
+
+  if (includePassword) {
+    query = query.select("+passwordHash");
+  }
+
+  return query;
 }
 
 async function findById(id) {
-  return Staff.findById(id);
+  return Staff.findById(id).populate("departmentId");
 }
 
-export const staffRepo = { findByEmail, findById };
+async function create(data) {
+  return Staff.create(data);
+}
+
+async function findAll({ page = 1, limit = 20, sort = { createdAt: -1 }, q, departmentId, role, status } = {}) {
+  const skip = (page - 1) * limit;
+  const query = buildListQuery({ q, departmentId, role, status });
+
+  const [items, total] = await Promise.all([
+    Staff.find(query).populate("departmentId").sort(sort).skip(skip).limit(limit),
+    Staff.countDocuments(query),
+  ]);
+
+  return {
+    items,
+    page,
+    limit,
+    total,
+    totalPages: total === 0 ? 0 : Math.ceil(total / limit),
+  };
+}
+
+async function updateById(id, patch, options = {}) {
+  const queryOptions = {
+    new: true,
+    runValidators: true,
+    ...options,
+  };
+
+  return Staff.findByIdAndUpdate(id, patch, queryOptions).populate("departmentId");
+}
+
+async function findCoordinatorByDepartment(departmentId, excludedId = null) {
+  const query = {
+    departmentId,
+    role: "QA_COORDINATOR",
+    status: "ACTIVE",
+  };
+
+  if (excludedId) {
+    query._id = { $ne: excludedId };
+  }
+
+  return Staff.findOne(query);
+}
+export const staffRepo = {
+  findByEmail,
+  findById,
+  create,
+  findAll,
+  updateById,
+  findCoordinatorByDepartment,
+};
