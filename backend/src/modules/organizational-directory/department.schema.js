@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+
 const DepartmentSchema = new mongoose.Schema(
   {
     code: { type: String, required: true, trim: true, uppercase: true },

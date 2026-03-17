@@ -4,6 +4,12 @@ import { IdentityController } from "./modules/identity-access/identity.controlle
 import { AcademicYearService } from "./modules/governance/academic-year.service.js";
 import { ClosureService } from "./modules/governance/closure.service.js";
 import { AcademicYearController } from "./modules/governance/academic-year.controller.js";
+import { departmentRepo } from "./modules/organizational-directory/department.repo.js";
+import { DepartmentService } from "./modules/organizational-directory/department.service.js";
+import { DepartmentController } from "./modules/organizational-directory/department.controller.js";
+import { staffRepo } from "./modules/organizational-directory/staff.repo.js";
+import { StaffService } from "./modules/organizational-directory/staff.service.js";
+import { StaffController } from "./modules/organizational-directory/staff.controller.js";
 import { categoryRepo } from "./modules/taxonomy/category.repo.js";
 import { CategoryService } from "./modules/taxonomy/category.service.js";
 import { CategoryController } from "./modules/taxonomy/category.controller.js";
@@ -17,7 +23,10 @@ function createContainer() {
   const authService = new AuthService();
   const academicYearService = new AcademicYearService();
   const closureService = new ClosureService();
+  const departmentService = new DepartmentService({ departmentRepo });
+  const staffService = new StaffService({ staffRepo, departmentRepo });
   const categoryService = new CategoryService({ categoryRepo });
+
   // Controllers
   const identityController = new IdentityController({
     authService,
@@ -25,13 +34,22 @@ function createContainer() {
   const academicYearController = new AcademicYearController({
     academicYearService,
   });
+  const departmentController = new DepartmentController({
+    departmentService,
+  });
+  const staffController = new StaffController({
+    staffService,
+  });
   const categoryController = new CategoryController({
     categoryService,
   });
+
   return {
     controllers: {
       identityController,
       academicYearController,
+      departmentController,
+      staffController,
       categoryController,
     },
     database: {
@@ -41,6 +59,8 @@ function createContainer() {
       authService,
       academicYearService,
       closureService,
+      departmentService,
+      staffService,
       categoryService,
     },
   };

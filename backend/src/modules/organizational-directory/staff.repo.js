@@ -1,4 +1,5 @@
 import Staff from "./staff.schema.js";
+
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -87,6 +88,7 @@ async function findCoordinatorByDepartment(departmentId, excludedId = null) {
 
   return Staff.findOne(query);
 }
+
 export const staffRepo = {
   findByEmail,
   findById,

@@ -33,6 +33,7 @@ export class IdentityController {
       });
     }
   }
+
   async logout(req, res) {
     const logoutAudit = {
       event: "AUTH_LOGOUT",
@@ -49,5 +50,3 @@ export class IdentityController {
     });
   }
 }
-
-    

@@ -13,6 +13,8 @@ const app = createApp({
     registerRoutes(appInstance, {
       identityController: container.controllers.identityController,
       academicYearController: container.controllers.academicYearController,
+      departmentController: container.controllers.departmentController,
+      staffController: container.controllers.staffController,
       categoryController: container.controllers.categoryController,
     });
   },
@@ -37,4 +39,29 @@ async function shutdown(signal) {
 
   await container.database.mongoClient.disconnect();
   process.exit(0);
+}
+
+process.on("SIGINT", () => {
+  void shutdown("SIGINT");
+});
+
+process.on("SIGTERM", () => {
+  void shutdown("SIGTERM");
+});
+
+try {
+  await container.database.mongoClient.connect();
+  console.log("MongoDB connected");
+
+  server = app.listen(port, () => {
+    console.log(`Backend service is listening on http://localhost:${port}`);
+  });
+
+  server.on("error", (error) => {
+    console.error("Failed to start backend service:", error);
+    process.exit(1);
+  });
+} catch (error) {
+  console.error("Failed to connect to MongoDB:", error);
+  process.exit(1);
 }
