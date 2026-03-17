@@ -13,6 +13,9 @@ import { StaffController } from "./modules/organizational-directory/staff.contro
 import { categoryRepo } from "./modules/taxonomy/category.repo.js";
 import { CategoryService } from "./modules/taxonomy/category.service.js";
 import { CategoryController } from "./modules/taxonomy/category.controller.js";
+import { ideaRepo } from "./modules/ideas/idea.repo.js";
+import { IdeaService } from "./modules/ideas/idea.service.js";
+import { IdeaController } from "./modules/ideas/idea.controller.js";
 
 function createContainer() {
   const mongoClient = new MongoClient({
@@ -26,6 +29,7 @@ function createContainer() {
   const departmentService = new DepartmentService({ departmentRepo });
   const staffService = new StaffService({ staffRepo, departmentRepo });
   const categoryService = new CategoryService({ categoryRepo });
+  const ideaService = new IdeaService({ ideaRepo, categoryRepo, staffRepo, closureService });
 
   // Controllers
   const identityController = new IdentityController({
@@ -43,6 +47,9 @@ function createContainer() {
   const categoryController = new CategoryController({
     categoryService,
   });
+   const ideaController = new IdeaController({
+    ideaService,
+  });
 
   return {
     controllers: {
@@ -51,6 +58,7 @@ function createContainer() {
       departmentController,
       staffController,
       categoryController,
+      ideaController,
     },
     database: {
       mongoClient,
@@ -62,6 +70,7 @@ function createContainer() {
       departmentService,
       staffService,
       categoryService,
+      ideaService,
     },
   };
 }

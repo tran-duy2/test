@@ -16,6 +16,7 @@ const app = createApp({
       departmentController: container.controllers.departmentController,
       staffController: container.controllers.staffController,
       categoryController: container.controllers.categoryController,
+      ideaController: container.controllers.ideaController,
     });
   },
 });

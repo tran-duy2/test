@@ -4,6 +4,10 @@ async function create(data) {
   return Category.create(data);
 }
 
+async function findById(id) {
+  return Category.findById(id);
+}
+
 async function findByNormalizedName(nameLower) {
   return Category.findOne({ nameLower: String(nameLower || "").trim() });
 }
@@ -27,6 +31,7 @@ async function findAll({ page = 1, limit = 20, sort = { createdAt: -1 } } = {}) 
 
 export const categoryRepo = {
   create,
+  findById,
   findByNormalizedName,
   findAll,
 };
