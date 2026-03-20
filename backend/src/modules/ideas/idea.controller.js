@@ -10,13 +10,19 @@ export class IdeaController {
 
       const idea = await this.ideaService.createIdea(
         { title, description, categoryId, isAnonymous },
-        req.user ?? null
+         req.user ?? null,
+        req.files ?? []
       );
 
       return res.status(201).json({
         data: idea,
       });
     } catch (err) {
+      try {
+        await this.ideaService.cleanupTemporaryFiles(req.files ?? []);
+      } catch {
+      }
+
       return next(err);
     }
   }

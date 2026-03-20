@@ -9,6 +9,7 @@ const IdeaSchema = new mongoose.Schema(
     departmentId: { type: mongoose.Schema.Types.ObjectId, ref: "Department", default: null, index: true },
     academicYearId: { type: mongoose.Schema.Types.ObjectId, ref: "AcademicYear", required: true, index: true },
     isAnonymous: { type: Boolean, default: false },
+     attachmentCount: { type: Number, default: 0, min: 0 },
   },
   { timestamps: true, versionKey: false }
 );

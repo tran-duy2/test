@@ -31,6 +31,28 @@ function errorMiddleware(err, _req, res, _next) {
 
     return res.status(validationError.status).json(toErrorPayload(validationError));
   }
+  if (err?.name === "MulterError") {
+    if (err.code === "LIMIT_FILE_SIZE") {
+      const fileSizeError = AppError.badRequest(
+        "Kich thuoc tep dinh kem vuot gioi han.",
+        { field: err.field ?? "files" },
+        "FILE_TOO_LARGE"
+      );
+
+      return res.status(fileSizeError.status).json(toErrorPayload(fileSizeError));
+    }
+
+    if (["LIMIT_FILE_COUNT", "LIMIT_UNEXPECTED_FILE"].includes(err.code)) {
+      const tooManyFilesError = AppError.badRequest(
+        "So luong tep dinh kem vuot gioi han.",
+        { field: err.field ?? "files" },
+        "TOO_MANY_FILES"
+      );
+
+      return res.status(tooManyFilesError.status).json(toErrorPayload(tooManyFilesError));
+    }
+  }
+  
 
   if (err?.name === "CastError") {
     const castError = AppError.badRequest("Dinh dang du lieu khong hop le.", {

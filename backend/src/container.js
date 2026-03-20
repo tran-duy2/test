@@ -16,6 +16,8 @@ import { CategoryController } from "./modules/taxonomy/category.controller.js";
 import { ideaRepo } from "./modules/ideas/idea.repo.js";
 import { IdeaService } from "./modules/ideas/idea.service.js";
 import { IdeaController } from "./modules/ideas/idea.controller.js";
+import { attachmentRepo } from "./modules/ideas/attachment.repo.js";
+import { attachmentStorage } from "./modules/ideas/attachment.storage.js";
 
 function createContainer() {
   const mongoClient = new MongoClient({
@@ -29,7 +31,15 @@ function createContainer() {
   const departmentService = new DepartmentService({ departmentRepo });
   const staffService = new StaffService({ staffRepo, departmentRepo });
   const categoryService = new CategoryService({ categoryRepo });
-  const ideaService = new IdeaService({ ideaRepo, categoryRepo, staffRepo, closureService });
+ const ideaService = new IdeaService({
+    ideaRepo,
+    attachmentRepo,
+    attachmentStorage,
+    categoryRepo,
+    staffRepo,
+    closureService,
+  });
+  
 
   // Controllers
   const identityController = new IdentityController({
