@@ -1,14 +1,17 @@
 import mongoose from "mongoose";
 import { AppError } from "../../shared/errors/app-error.js";
 import { ideaRepo as defaultIdeaRepo } from "./idea.repo.js";
+import { attachmentRepo as defaultAttachmentRepo } from "./attachment.repo.js";
+import { attachmentStorage as defaultAttachmentStorage } from "./attachment.storage.js";
 import { categoryRepo as defaultCategoryRepo } from "../taxonomy/category.repo.js";
 import { staffRepo as defaultStaffRepo } from "../organizational-directory/staff.repo.js";
 import { ClosureService } from "../governance/closure.service.js";
-import { attachmentRepo as defaultAttachmentRepo } from "./attachment.repo.js";
-import { attachmentStorage as defaultAttachmentStorage } from "./attachment.storage.js";
 
 const TITLE_MAX_LENGTH = 150;
 const DESCRIPTION_MAX_LENGTH = 5000;
+const DEFAULT_PAGE = 1;
+const GLOBAL_LIST_LIMIT = 5;
+const ANONYMOUS_VIEWER_ROLES = new Set(["ADMIN", "QA_MANAGER", "QA_COORDINATOR"]);
 
 function normalizeRequiredText(value, field, { maxLength } = {}) {
   if (value === undefined || value === null) {
@@ -68,6 +71,16 @@ function normalizeBoolean(value, field, defaultValue = false) {
   throw AppError.badRequest(`Truong ${field} phai la boolean.`, { field, value }, "VALIDATION_ERROR");
 }
 
+function parsePositiveInteger(value, fallback) {
+  const numericValue = Number(value);
+
+  if (!Number.isInteger(numericValue) || numericValue <= 0) {
+    return fallback;
+  }
+
+  return numericValue;
+}
+
 function normalizeActorId(actor) {
   const actorId = String(actor?.id ?? actor?.userId ?? "").trim();
 
@@ -82,6 +95,12 @@ function normalizeActorId(actor) {
   return actorId;
 }
 
+function ensureValidIdentifier(id) {
+  if (!mongoose.isValidObjectId(id)) {
+    throw AppError.badRequest("Idea id khong hop le.", { id }, "INVALID_IDENTIFIER");
+  }
+}
+
 function extractDepartmentId(staff) {
   if (!staff?.departmentId) {
     return null;
@@ -93,6 +112,7 @@ function extractDepartmentId(staff) {
 
   return String(staff.departmentId);
 }
+
 function toPlainObject(document) {
   if (!document) {
     return null;
@@ -113,15 +133,15 @@ function toPlainObject(document) {
   return plain;
 }
 
-
 export class IdeaService {
   constructor({
     ideaRepo = defaultIdeaRepo,
-     attachmentRepo = defaultAttachmentRepo,
+    attachmentRepo = defaultAttachmentRepo,
     attachmentStorage = defaultAttachmentStorage,
     categoryRepo = defaultCategoryRepo,
     staffRepo = defaultStaffRepo,
     closureService = new ClosureService(),
+    viewService = null,
   } = {}) {
     this.ideaRepo = ideaRepo;
     this.attachmentRepo = attachmentRepo;
@@ -129,7 +149,9 @@ export class IdeaService {
     this.categoryRepo = categoryRepo;
     this.staffRepo = staffRepo;
     this.closureService = closureService;
+    this.viewService = viewService;
   }
+
   serializeAttachment(attachment) {
     const plain = toPlainObject(attachment);
 
@@ -140,6 +162,80 @@ export class IdeaService {
       sizeBytes: plain.sizeBytes,
       createdAt: plain.createdAt,
     };
+  }
+
+  serializeCategory(category) {
+    const plain = toPlainObject(category);
+
+    if (!plain) {
+      return null;
+    }
+
+    return {
+      id: plain.id,
+      name: plain.name,
+      description: plain.description ?? null,
+    };
+  }
+
+  serializeAuthor(author) {
+    const plain = toPlainObject(author);
+
+    if (!plain) {
+      return null;
+    }
+
+    return {
+      id: plain.id,
+      displayName: plain.displayName ?? null,
+      role: plain.role ?? null,
+    };
+  }
+
+  serializeDepartment(department) {
+    const plain = toPlainObject(department);
+
+    if (!plain) {
+      return null;
+    }
+
+    return {
+      id: plain.id,
+      code: plain.code,
+      name: plain.name,
+    };
+  }
+
+  canRevealAnonymousIdentity(viewerContext) {
+    const viewerRole = String(viewerContext?.role ?? "").trim();
+    return ANONYMOUS_VIEWER_ROLES.has(viewerRole);
+  }
+
+  serializeIdeaForRead(idea, { attachments = [], viewerContext = null, includeAttachments = true } = {}) {
+    const serializedIdea = toPlainObject(idea);
+    const serializedAttachments = attachments.map((attachment) => this.serializeAttachment(attachment));
+    const attachmentCount =
+      serializedAttachments.length > 0 ? serializedAttachments.length : Number(serializedIdea?.attachmentCount ?? 0);
+    const shouldRevealIdentity = !serializedIdea?.isAnonymous || this.canRevealAnonymousIdentity(viewerContext);
+    const response = {
+      id: serializedIdea.id,
+      title: serializedIdea.title,
+      description: serializedIdea.description,
+      isAnonymous: Boolean(serializedIdea.isAnonymous),
+      createdAt: serializedIdea.createdAt,
+      updatedAt: serializedIdea.updatedAt,
+      attachmentCount,
+      viewCount: Number(serializedIdea?.viewCount ?? 0),
+      category: this.serializeCategory(serializedIdea.categoryId),
+      author: shouldRevealIdentity ? this.serializeAuthor(serializedIdea.authorId) : null,
+      department: shouldRevealIdentity ? this.serializeDepartment(serializedIdea.departmentId) : null,
+    };
+
+    if (includeAttachments) {
+      response.attachments = serializedAttachments;
+    }
+
+    return response;
   }
 
   serializeIdeaWithAttachments(idea, attachments = []) {
@@ -182,7 +278,6 @@ export class IdeaService {
     await Promise.allSettled([this.attachmentRepo.deleteByIdeaId(ideaId), this.ideaRepo.deleteById(ideaId)]);
   }
 
-
   async ensureCategoryExists(categoryId) {
     const category = await this.categoryRepo.findById(categoryId);
 
@@ -209,6 +304,47 @@ export class IdeaService {
     }
 
     return staff;
+  }
+
+  async listGlobalIdeas(query = {}, viewerContext = null) {
+    const page = parsePositiveInteger(query.page, DEFAULT_PAGE);
+    const result = await this.ideaRepo.findAll({
+      page,
+      limit: GLOBAL_LIST_LIMIT,
+      sort: { createdAt: -1, _id: -1 },
+    });
+
+    return {
+      ...result,
+      items: result.items.map((idea) =>
+        this.serializeIdeaForRead(idea, { viewerContext, includeAttachments: false })
+      ),
+    };
+  }
+
+  async getIdeaDetail(id, viewerContext = null) {
+    ensureValidIdentifier(id);
+
+    const [idea, attachments] = await Promise.all([
+      this.ideaRepo.findDetailById(id),
+      this.attachmentRepo.findByIdeaId(id),
+    ]);
+
+    if (!idea) {
+      throw AppError.notFound("Khong tim thay idea.", { id }, "IDEA_NOT_FOUND");
+    }
+
+    const viewerId = String(viewerContext?.id ?? viewerContext?.userId ?? "").trim();
+
+    if (this.viewService && mongoose.isValidObjectId(viewerId)) {
+      const viewResult = await this.viewService.recordView({ ideaId: id, viewerId });
+
+      if (viewResult?.counted) {
+        idea.viewCount = Number(idea.viewCount ?? 0) + 1;
+      }
+    }
+
+    return this.serializeIdeaForRead(idea, { attachments, viewerContext });
   }
 
   async createIdea(payload = {}, actor = null, files = []) {
@@ -281,4 +417,6 @@ export class IdeaService {
       }
 
       throw error;
-}}}
+    }
+  }
+}

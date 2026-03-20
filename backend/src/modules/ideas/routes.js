@@ -8,6 +8,14 @@ function createIdeasRouter({ ideaController }) {
 
   router.use(authenticateAccessToken);
 
+  router.get("/ideas", ideaController.listGlobalIdeas);
+  router.get(
+    "/ideas/latest",
+    requireAnyRole(["ADMIN", "STAFF", "QA_COORDINATOR", "QA_MANAGER"]),
+    ideaController.getLatestIdeas
+  );
+  router.get("/ideas/:id", ideaController.getIdeaDetail);
+
   router.post(
     "/ideas",
     requireAnyRole(["STAFF", "QA_COORDINATOR"]),

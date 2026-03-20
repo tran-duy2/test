@@ -1,7 +1,58 @@
 export class IdeaController {
   constructor({ ideaService }) {
     this.ideaService = ideaService;
+    this.listGlobalIdeas = this.listGlobalIdeas.bind(this);
+    this.getLatestIdeas = this.getLatestIdeas.bind(this);
+    this.getIdeaDetail = this.getIdeaDetail.bind(this);
     this.submit = this.submit.bind(this);
+  }
+
+  async listGlobalIdeas(req, res, next) {
+    try {
+      const result = await this.ideaService.listGlobalIdeas(req.query || {}, req.user ?? null);
+
+      return res.status(200).json({
+        data: result.items,
+        meta: {
+          page: result.page,
+          limit: result.limit,
+          total: result.total,
+          totalPages: result.totalPages,
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async getLatestIdeas(req, res, next) {
+    try {
+      const result = await this.ideaService.listGlobalIdeas(req.query || {}, req.user ?? null);
+
+      return res.status(200).json({
+        data: result.items,
+        meta: {
+          page: result.page,
+          limit: result.limit,
+          total: result.total,
+          totalPages: result.totalPages,
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async getIdeaDetail(req, res, next) {
+    try {
+      const idea = await this.ideaService.getIdeaDetail(req.params.id, req.user ?? null);
+
+      return res.status(200).json({
+        data: idea,
+      });
+    } catch (err) {
+      return next(err);
+    }
   }
 
   async submit(req, res, next) {
@@ -10,7 +61,7 @@ export class IdeaController {
 
       const idea = await this.ideaService.createIdea(
         { title, description, categoryId, isAnonymous },
-         req.user ?? null,
+        req.user ?? null,
         req.files ?? []
       );
 
@@ -21,6 +72,7 @@ export class IdeaController {
       try {
         await this.ideaService.cleanupTemporaryFiles(req.files ?? []);
       } catch {
+        // Ignore cleanup errors so the original failure reaches the error middleware.
       }
 
       return next(err);
