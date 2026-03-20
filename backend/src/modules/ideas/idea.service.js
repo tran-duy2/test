@@ -14,325 +14,325 @@ const GLOBAL_LIST_LIMIT = 5;
 const ANONYMOUS_VIEWER_ROLES = new Set(["ADMIN", "QA_MANAGER", "QA_COORDINATOR"]);
 
 function normalizeRequiredText(value, field, { maxLength } = {}) {
-  if (value === undefined || value === null) {
-    throw AppError.badRequest(`Truong ${field} la bat buoc.`, { field }, "VALIDATION_ERROR");
-  }
+if (value === undefined || value === null) {
+throw AppError.badRequest(`Truong ${field} la bat buoc.`, { field }, "VALIDATION_ERROR");
+}
 
-  const normalized = String(value).replace(/\s+/g, " ").trim();
+const normalized = String(value).replace(/\s+/g, " ").trim();
 
-  if (!normalized) {
-    throw AppError.badRequest(`Truong ${field} khong duoc de trong.`, { field }, "VALIDATION_ERROR");
-  }
+if (!normalized) {
+throw AppError.badRequest(`Truong ${field} khong duoc de trong.`, { field }, "VALIDATION_ERROR");
+}
 
-  if (maxLength && normalized.length > maxLength) {
-    throw AppError.badRequest(
-      `Truong ${field} khong duoc vuot qua ${maxLength} ky tu.`,
-      { field, maxLength },
-      "VALIDATION_ERROR"
-    );
-  }
+if (maxLength && normalized.length > maxLength) {
+throw AppError.badRequest(
+`Truong ${field} khong duoc vuot qua ${maxLength} ky tu.`,
+{ field, maxLength },
+"VALIDATION_ERROR"
+);
+}
 
-  return normalized;
+return normalized;
 }
 
 function normalizeCategoryId(value) {
-  if (value === undefined || value === null || value === "") {
-    throw AppError.badRequest("Truong categoryId la bat buoc.", { field: "categoryId" }, "VALIDATION_ERROR");
-  }
+if (value === undefined || value === null || value === "") {
+throw AppError.badRequest("Truong categoryId la bat buoc.", { field: "categoryId" }, "VALIDATION_ERROR");
+}
 
-  if (!mongoose.isValidObjectId(value)) {
-    throw AppError.badRequest(
-      "Truong categoryId khong hop le.",
-      { field: "categoryId", value },
-      "INVALID_IDENTIFIER"
-    );
-  }
+if (!mongoose.isValidObjectId(value)) {
+throw AppError.badRequest(
+"Truong categoryId khong hop le.",
+{ field: "categoryId", value },
+"INVALID_IDENTIFIER"
+);
+}
 
-  return String(value);
+return String(value);
 }
 
 function normalizeBoolean(value, field, defaultValue = false) {
-  if (value === undefined) {
-    return defaultValue;
-  }
+if (value === undefined) {
+return defaultValue;
+}
 
-  if (typeof value === "boolean") {
-    return value;
-  }
+if (typeof value === "boolean") {
+return value;
+}
 
-  if (value === "true") {
-    return true;
-  }
+if (value === "true") {
+return true;
+}
 
-  if (value === "false") {
-    return false;
-  }
+if (value === "false") {
+return false;
+}
 
-  throw AppError.badRequest(`Truong ${field} phai la boolean.`, { field, value }, "VALIDATION_ERROR");
+throw AppError.badRequest(`Truong ${field} phai la boolean.`, { field, value }, "VALIDATION_ERROR");
 }
 
 function parsePositiveInteger(value, fallback) {
-  const numericValue = Number(value);
+const numericValue = Number(value);
 
-  if (!Number.isInteger(numericValue) || numericValue <= 0) {
-    return fallback;
-  }
+if (!Number.isInteger(numericValue) || numericValue <= 0) {
+return fallback;
+}
 
-  return numericValue;
+return numericValue;
 }
 
 function normalizeActorId(actor) {
-  const actorId = String(actor?.id ?? actor?.userId ?? "").trim();
+const actorId = String(actor?.id ?? actor?.userId ?? "").trim();
 
-  if (!actorId) {
-    throw AppError.unauthorized("Ban chua dang nhap.", null, "AUTH_UNAUTHORIZED");
-  }
+if (!actorId) {
+throw AppError.unauthorized("Ban chua dang nhap.", null, "AUTH_UNAUTHORIZED");
+}
 
-  if (!mongoose.isValidObjectId(actorId)) {
-    throw AppError.unauthorized("Thong tin nguoi dung khong hop le.", { actorId }, "AUTH_UNAUTHORIZED");
-  }
+if (!mongoose.isValidObjectId(actorId)) {
+throw AppError.unauthorized("Thong tin nguoi dung khong hop le.", { actorId }, "AUTH_UNAUTHORIZED");
+}
 
-  return actorId;
+return actorId;
 }
 
 function ensureValidIdentifier(id) {
-  if (!mongoose.isValidObjectId(id)) {
-    throw AppError.badRequest("Idea id khong hop le.", { id }, "INVALID_IDENTIFIER");
-  }
+if (!mongoose.isValidObjectId(id)) {
+throw AppError.badRequest("Idea id khong hop le.", { id }, "INVALID_IDENTIFIER");
+}
 }
 
 function extractDepartmentId(staff) {
-  if (!staff?.departmentId) {
-    return null;
-  }
+if (!staff?.departmentId) {
+return null;
+}
 
-  if (typeof staff.departmentId === "object" && staff.departmentId._id) {
-    return String(staff.departmentId._id);
-  }
+if (typeof staff.departmentId === "object" && staff.departmentId._id) {
+return String(staff.departmentId._id);
+}
 
-  return String(staff.departmentId);
+return String(staff.departmentId);
 }
 
 function toPlainObject(document) {
-  if (!document) {
-    return null;
-  }
+if (!document) {
+return null;
+}
 
-  if (typeof document.toJSON === "function") {
-    return document.toJSON();
-  }
+if (typeof document.toJSON === "function") {
+return document.toJSON();
+}
 
-  const plain = { ...document };
+const plain = { ...document };
 
-  if (plain._id && !plain.id) {
-    plain.id = String(plain._id);
-  }
+if (plain._id && !plain.id) {
+plain.id = String(plain._id);
+}
 
-  delete plain._id;
+delete plain._id;
 
-  return plain;
+return plain;
 }
 
 export class IdeaService {
-  constructor({
-    ideaRepo = defaultIdeaRepo,
-    attachmentRepo = defaultAttachmentRepo,
-    attachmentStorage = defaultAttachmentStorage,
-    categoryRepo = defaultCategoryRepo,
-    staffRepo = defaultStaffRepo,
-    closureService = new ClosureService(),
+constructor({
+ideaRepo = defaultIdeaRepo,
+attachmentRepo = defaultAttachmentRepo,
+attachmentStorage = defaultAttachmentStorage,
+categoryRepo = defaultCategoryRepo,
+staffRepo = defaultStaffRepo,
+closureService = new ClosureService(),
     viewService = null,
-  } = {}) {
-    this.ideaRepo = ideaRepo;
-    this.attachmentRepo = attachmentRepo;
-    this.attachmentStorage = attachmentStorage;
-    this.categoryRepo = categoryRepo;
-    this.staffRepo = staffRepo;
-    this.closureService = closureService;
+} = {}) {
+this.ideaRepo = ideaRepo;
+this.attachmentRepo = attachmentRepo;
+this.attachmentStorage = attachmentStorage;
+this.categoryRepo = categoryRepo;
+this.staffRepo = staffRepo;
+this.closureService = closureService;
     this.viewService = viewService;
-  }
+}
 
-  serializeAttachment(attachment) {
-    const plain = toPlainObject(attachment);
+serializeAttachment(attachment) {
+const plain = toPlainObject(attachment);
 
-    return {
-      id: plain.id,
-      originalName: plain.originalName,
-      mimeType: plain.mimeType,
-      sizeBytes: plain.sizeBytes,
-      createdAt: plain.createdAt,
-    };
-  }
+return {
+id: plain.id,
+originalName: plain.originalName,
+mimeType: plain.mimeType,
+sizeBytes: plain.sizeBytes,
+createdAt: plain.createdAt,
+};
+}
 
-  serializeCategory(category) {
-    const plain = toPlainObject(category);
+serializeCategory(category) {
+const plain = toPlainObject(category);
 
-    if (!plain) {
-      return null;
-    }
+if (!plain) {
+return null;
+}
 
-    return {
-      id: plain.id,
-      name: plain.name,
-      description: plain.description ?? null,
-    };
-  }
+return {
+id: plain.id,
+name: plain.name,
+description: plain.description ?? null,
+};
+}
 
-  serializeAuthor(author) {
-    const plain = toPlainObject(author);
+serializeAuthor(author) {
+const plain = toPlainObject(author);
 
-    if (!plain) {
-      return null;
-    }
+if (!plain) {
+return null;
+}
 
-    return {
-      id: plain.id,
-      displayName: plain.displayName ?? null,
-      role: plain.role ?? null,
-    };
-  }
+return {
+id: plain.id,
+displayName: plain.displayName ?? null,
+role: plain.role ?? null,
+};
+}
 
-  serializeDepartment(department) {
-    const plain = toPlainObject(department);
+serializeDepartment(department) {
+const plain = toPlainObject(department);
 
-    if (!plain) {
-      return null;
-    }
+if (!plain) {
+return null;
+}
 
-    return {
-      id: plain.id,
-      code: plain.code,
-      name: plain.name,
-    };
-  }
+return {
+id: plain.id,
+code: plain.code,
+name: plain.name,
+};
+}
 
-  canRevealAnonymousIdentity(viewerContext) {
-    const viewerRole = String(viewerContext?.role ?? "").trim();
-    return ANONYMOUS_VIEWER_ROLES.has(viewerRole);
-  }
+canRevealAnonymousIdentity(viewerContext) {
+const viewerRole = String(viewerContext?.role ?? "").trim();
+return ANONYMOUS_VIEWER_ROLES.has(viewerRole);
+}
 
-  serializeIdeaForRead(idea, { attachments = [], viewerContext = null, includeAttachments = true } = {}) {
-    const serializedIdea = toPlainObject(idea);
-    const serializedAttachments = attachments.map((attachment) => this.serializeAttachment(attachment));
-    const attachmentCount =
-      serializedAttachments.length > 0 ? serializedAttachments.length : Number(serializedIdea?.attachmentCount ?? 0);
-    const shouldRevealIdentity = !serializedIdea?.isAnonymous || this.canRevealAnonymousIdentity(viewerContext);
-    const response = {
-      id: serializedIdea.id,
-      title: serializedIdea.title,
-      description: serializedIdea.description,
-      isAnonymous: Boolean(serializedIdea.isAnonymous),
-      createdAt: serializedIdea.createdAt,
-      updatedAt: serializedIdea.updatedAt,
-      attachmentCount,
+serializeIdeaForRead(idea, { attachments = [], viewerContext = null, includeAttachments = true } = {}) {
+const serializedIdea = toPlainObject(idea);
+const serializedAttachments = attachments.map((attachment) => this.serializeAttachment(attachment));
+const attachmentCount =
+serializedAttachments.length > 0 ? serializedAttachments.length : Number(serializedIdea?.attachmentCount ?? 0);
+const shouldRevealIdentity = !serializedIdea?.isAnonymous || this.canRevealAnonymousIdentity(viewerContext);
+const response = {
+id: serializedIdea.id,
+title: serializedIdea.title,
+description: serializedIdea.description,
+isAnonymous: Boolean(serializedIdea.isAnonymous),
+createdAt: serializedIdea.createdAt,
+updatedAt: serializedIdea.updatedAt,
+attachmentCount,
       viewCount: Number(serializedIdea?.viewCount ?? 0),
-      category: this.serializeCategory(serializedIdea.categoryId),
-      author: shouldRevealIdentity ? this.serializeAuthor(serializedIdea.authorId) : null,
-      department: shouldRevealIdentity ? this.serializeDepartment(serializedIdea.departmentId) : null,
-    };
+category: this.serializeCategory(serializedIdea.categoryId),
+author: shouldRevealIdentity ? this.serializeAuthor(serializedIdea.authorId) : null,
+department: shouldRevealIdentity ? this.serializeDepartment(serializedIdea.departmentId) : null,
+};
 
-    if (includeAttachments) {
-      response.attachments = serializedAttachments;
-    }
+if (includeAttachments) {
+response.attachments = serializedAttachments;
+}
 
-    return response;
-  }
+return response;
+}
 
-  serializeIdeaWithAttachments(idea, attachments = []) {
-    const serializedIdea = toPlainObject(idea);
-    const serializedAttachments = attachments.map((attachment) => this.serializeAttachment(attachment));
-    const attachmentCount =
-      serializedAttachments.length > 0 ? serializedAttachments.length : Number(serializedIdea?.attachmentCount ?? 0);
+serializeIdeaWithAttachments(idea, attachments = []) {
+const serializedIdea = toPlainObject(idea);
+const serializedAttachments = attachments.map((attachment) => this.serializeAttachment(attachment));
+const attachmentCount =
+serializedAttachments.length > 0 ? serializedAttachments.length : Number(serializedIdea?.attachmentCount ?? 0);
 
-    return {
-      ...serializedIdea,
-      attachmentCount,
-      attachments: serializedAttachments,
-    };
-  }
+return {
+...serializedIdea,
+attachmentCount,
+attachments: serializedAttachments,
+};
+}
 
-  async cleanupTemporaryFiles(files = []) {
-    if (!Array.isArray(files) || files.length === 0) {
-      return;
-    }
+async cleanupTemporaryFiles(files = []) {
+if (!Array.isArray(files) || files.length === 0) {
+return;
+}
 
-    await Promise.allSettled([this.attachmentStorage.deleteUploadedFiles(files)]);
-  }
+await Promise.allSettled([this.attachmentStorage.deleteUploadedFiles(files)]);
+}
 
-  async cleanupFailedCreate(ideaId, temporaryFiles = [], movedFiles = []) {
-    const directoryPaths = [...new Set(movedFiles.map((file) => file?.directoryPath).filter(Boolean))];
+async cleanupFailedCreate(ideaId, temporaryFiles = [], movedFiles = []) {
+const directoryPaths = [...new Set(movedFiles.map((file) => file?.directoryPath).filter(Boolean))];
 
-    await Promise.allSettled([
-      this.attachmentStorage.deleteUploadedFiles(movedFiles),
-      this.attachmentStorage.deleteUploadedFiles(temporaryFiles),
-    ]);
+await Promise.allSettled([
+this.attachmentStorage.deleteUploadedFiles(movedFiles),
+this.attachmentStorage.deleteUploadedFiles(temporaryFiles),
+]);
 
-    await Promise.allSettled(
-      directoryPaths.map((directoryPath) => this.attachmentStorage.deleteDirectoryIfEmpty(directoryPath))
-    );
+await Promise.allSettled(
+directoryPaths.map((directoryPath) => this.attachmentStorage.deleteDirectoryIfEmpty(directoryPath))
+);
 
-    if (!ideaId) {
-      return;
-    }
+if (!ideaId) {
+return;
+}
 
-    await Promise.allSettled([this.attachmentRepo.deleteByIdeaId(ideaId), this.ideaRepo.deleteById(ideaId)]);
-  }
+await Promise.allSettled([this.attachmentRepo.deleteByIdeaId(ideaId), this.ideaRepo.deleteById(ideaId)]);
+}
 
-  async ensureCategoryExists(categoryId) {
-    const category = await this.categoryRepo.findById(categoryId);
+async ensureCategoryExists(categoryId) {
+const category = await this.categoryRepo.findById(categoryId);
 
-    if (!category) {
-      throw AppError.notFound("Khong tim thay category.", { categoryId }, "CATEGORY_NOT_FOUND");
-    }
+if (!category) {
+throw AppError.notFound("Khong tim thay category.", { categoryId }, "CATEGORY_NOT_FOUND");
+}
 
-    return category;
-  }
+return category;
+}
 
-  async getActiveStaff(actorId) {
-    const staff = await this.staffRepo.findById(actorId);
+async getActiveStaff(actorId) {
+const staff = await this.staffRepo.findById(actorId);
 
-    if (!staff) {
-      throw AppError.notFound("Khong tim thay staff.", { id: actorId }, "STAFF_NOT_FOUND");
-    }
+if (!staff) {
+throw AppError.notFound("Khong tim thay staff.", { id: actorId }, "STAFF_NOT_FOUND");
+}
 
-    if (staff.status && staff.status !== "ACTIVE") {
-      throw AppError.forbidden(
-        "Tai khoan khong o trang thai hoat dong.",
-        { staffId: actorId, status: staff.status },
-        "STAFF_INACTIVE"
-      );
-    }
+if (staff.status && staff.status !== "ACTIVE") {
+throw AppError.forbidden(
+"Tai khoan khong o trang thai hoat dong.",
+{ staffId: actorId, status: staff.status },
+"STAFF_INACTIVE"
+);
+}
 
-    return staff;
-  }
+return staff;
+}
 
-  async listGlobalIdeas(query = {}, viewerContext = null) {
-    const page = parsePositiveInteger(query.page, DEFAULT_PAGE);
-    const result = await this.ideaRepo.findAll({
-      page,
-      limit: GLOBAL_LIST_LIMIT,
-      sort: { createdAt: -1, _id: -1 },
-    });
+async listGlobalIdeas(query = {}, viewerContext = null) {
+const page = parsePositiveInteger(query.page, DEFAULT_PAGE);
+const result = await this.ideaRepo.findAll({
+page,
+limit: GLOBAL_LIST_LIMIT,
+sort: { createdAt: -1 },
+});
 
-    return {
-      ...result,
-      items: result.items.map((idea) =>
-        this.serializeIdeaForRead(idea, { viewerContext, includeAttachments: false })
-      ),
-    };
-  }
+return {
+...result,
+items: result.items.map((idea) =>
+this.serializeIdeaForRead(idea, { viewerContext, includeAttachments: false })
+),
+};
+}
 
-  async getIdeaDetail(id, viewerContext = null) {
-    ensureValidIdentifier(id);
+async getIdeaDetail(id, viewerContext = null) {
+ensureValidIdentifier(id);
 
-    const [idea, attachments] = await Promise.all([
-      this.ideaRepo.findDetailById(id),
-      this.attachmentRepo.findByIdeaId(id),
-    ]);
+const [idea, attachments] = await Promise.all([
+this.ideaRepo.findDetailById(id),
+this.attachmentRepo.findByIdeaId(id),
+]);
 
-    if (!idea) {
-      throw AppError.notFound("Khong tim thay idea.", { id }, "IDEA_NOT_FOUND");
-    }
+if (!idea) {
+throw AppError.notFound("Khong tim thay idea.", { id }, "IDEA_NOT_FOUND");
+}
 
     const viewerId = String(viewerContext?.id ?? viewerContext?.userId ?? "").trim();
 
@@ -344,79 +344,79 @@ export class IdeaService {
       }
     }
 
-    return this.serializeIdeaForRead(idea, { attachments, viewerContext });
-  }
+return this.serializeIdeaForRead(idea, { attachments, viewerContext });
+}
 
-  async createIdea(payload = {}, actor = null, files = []) {
-    const uploadedFiles = Array.isArray(files) ? files : [];
-    let idea = null;
-    let movedFiles = [];
+async createIdea(payload = {}, actor = null, files = []) {
+const uploadedFiles = Array.isArray(files) ? files : [];
+let idea = null;
+let movedFiles = [];
 
-    try {
-      const actorId = normalizeActorId(actor);
-      const title = normalizeRequiredText(payload.title, "title", { maxLength: TITLE_MAX_LENGTH });
-      const description = normalizeRequiredText(payload.description, "description", {
-        maxLength: DESCRIPTION_MAX_LENGTH,
-      });
-      const categoryId = normalizeCategoryId(payload.categoryId);
-      const isAnonymous = normalizeBoolean(payload.isAnonymous, "isAnonymous", false);
+try {
+const actorId = normalizeActorId(actor);
+const title = normalizeRequiredText(payload.title, "title", { maxLength: TITLE_MAX_LENGTH });
+const description = normalizeRequiredText(payload.description, "description", {
+maxLength: DESCRIPTION_MAX_LENGTH,
+});
+const categoryId = normalizeCategoryId(payload.categoryId);
+const isAnonymous = normalizeBoolean(payload.isAnonymous, "isAnonymous", false);
 
-      const [staff, activeAcademicYear] = await Promise.all([
-        this.getActiveStaff(actorId),
-        this.closureService.getActiveAcademicYearOrThrow(),
-        this.ensureCategoryExists(categoryId),
-      ]);
+const [staff, activeAcademicYear] = await Promise.all([
+this.getActiveStaff(actorId),
+this.closureService.getActiveAcademicYearOrThrow(),
+this.ensureCategoryExists(categoryId),
+]);
 
-      const now = new Date();
+const now = new Date();
 
-      if (now.getTime() > activeAcademicYear.closureDate.getTime()) {
-        throw AppError.conflict(
-          "Da qua han nop idea.",
-          { closureDate: activeAcademicYear.closureDate },
-          "IDEA_SUBMISSION_CLOSED"
-        );
-      }
+if (now.getTime() > activeAcademicYear.closureDate.getTime()) {
+throw AppError.conflict(
+"Da qua han nop idea.",
+{ closureDate: activeAcademicYear.closureDate },
+"IDEA_SUBMISSION_CLOSED"
+);
+}
 
-      idea = await this.ideaRepo.create({
-        title,
-        description,
-        categoryId,
-        authorId: actorId,
-        departmentId: extractDepartmentId(staff),
-        academicYearId: String(activeAcademicYear._id),
-        isAnonymous,
-      });
+idea = await this.ideaRepo.create({
+title,
+description,
+categoryId,
+authorId: actorId,
+departmentId: extractDepartmentId(staff),
+academicYearId: String(activeAcademicYear._id),
+isAnonymous,
+});
 
-      if (uploadedFiles.length === 0) {
-        return this.serializeIdeaWithAttachments(idea, []);
-      }
+if (uploadedFiles.length === 0) {
+return this.serializeIdeaWithAttachments(idea, []);
+}
 
-      movedFiles = await this.attachmentStorage.moveFilesToIdeaDirectory(uploadedFiles, idea._id);
+movedFiles = await this.attachmentStorage.moveFilesToIdeaDirectory(uploadedFiles, idea._id);
 
-      const attachmentRecords = this.attachmentStorage.buildAttachmentRecords(movedFiles, {
-        ideaId: idea._id,
-        uploaderId: actorId,
-      });
+const attachmentRecords = this.attachmentStorage.buildAttachmentRecords(movedFiles, {
+ideaId: idea._id,
+uploaderId: actorId,
+});
 
-      const createdAttachments = await this.attachmentRepo.createMany(attachmentRecords);
-      const updatedIdea =
-        (await this.ideaRepo.updateById(idea._id, { attachmentCount: createdAttachments.length })) ?? idea;
+const createdAttachments = await this.attachmentRepo.createMany(attachmentRecords);
+const updatedIdea =
+(await this.ideaRepo.updateById(idea._id, { attachmentCount: createdAttachments.length })) ?? idea;
 
-      return this.serializeIdeaWithAttachments(updatedIdea, createdAttachments);
-    } catch (error) {
-      const createdIdeaId = idea?._id ?? idea?.id ?? null;
+return this.serializeIdeaWithAttachments(updatedIdea, createdAttachments);
+} catch (error) {
+const createdIdeaId = idea?._id ?? idea?.id ?? null;
 
-      if (Array.isArray(error?.movedFiles) && error.movedFiles.length > 0) {
-        movedFiles = [...movedFiles, ...error.movedFiles];
-      }
+if (Array.isArray(error?.movedFiles) && error.movedFiles.length > 0) {
+movedFiles = [...movedFiles, ...error.movedFiles];
+}
 
-      await this.cleanupFailedCreate(createdIdeaId, uploadedFiles, movedFiles);
+await this.cleanupFailedCreate(createdIdeaId, uploadedFiles, movedFiles);
 
-      if (createdIdeaId) {
-        throw new AppError("Khong the luu tep dinh kem.", 500, "UPLOAD_FAILED");
-      }
+if (createdIdeaId) {
+throw new AppError("Khong the luu tep dinh kem.", 500, "UPLOAD_FAILED");
+}
 
-      throw error;
-    }
-  }
+throw error;
+}
+}
 }
