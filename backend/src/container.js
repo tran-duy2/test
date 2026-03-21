@@ -16,8 +16,10 @@ import { CategoryController } from "./modules/taxonomy/category.controller.js";
 import { ideaRepo } from "./modules/ideas/idea.repo.js";
 import { IdeaService } from "./modules/ideas/idea.service.js";
 import { IdeaController } from "./modules/ideas/idea.controller.js";
+import { commentRepo } from "./modules/ideas/comment.repo.js";
 import { viewRepo } from "./modules/ideas/view.repo.js";
 import { ViewService } from "./modules/ideas/view.service.js";
+import { CommentService } from "./modules/ideas/comment.service.js";
 import { attachmentRepo } from "./modules/ideas/attachment.repo.js";
 import { attachmentStorage } from "./modules/ideas/attachment.storage.js";
 
@@ -34,6 +36,12 @@ function createContainer() {
   const staffService = new StaffService({ staffRepo, departmentRepo });
   const categoryService = new CategoryService({ categoryRepo });
   const viewService = new ViewService({ viewRepo, ideaRepo });
+  const commentService = new CommentService({
+    commentRepo,
+    ideaRepo,
+    staffRepo,
+    closureService,
+  });
  const ideaService = new IdeaService({
     ideaRepo,
     attachmentRepo,
@@ -62,6 +70,7 @@ function createContainer() {
     categoryService,
   });
    const ideaController = new IdeaController({
+    commentService,
     ideaService,
   });
 
@@ -84,6 +93,7 @@ function createContainer() {
       departmentService,
       staffService,
       categoryService,
+      commentService,
       viewService,
       ideaService,
     },

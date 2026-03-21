@@ -14,6 +14,7 @@ function createIdeasRouter({ ideaController }) {
     requireAnyRole(["ADMIN", "STAFF", "QA_COORDINATOR", "QA_MANAGER"]),
     ideaController.getLatestIdeas
   );
+  router.get("/ideas/:id/comments", ideaController.listComments);
   router.get("/ideas/:id", ideaController.getIdeaDetail);
 
   router.post(
@@ -21,6 +22,11 @@ function createIdeasRouter({ ideaController }) {
     requireAnyRole(["STAFF", "QA_COORDINATOR"]),
     ideaAttachmentUploadMiddleware,
     ideaController.submit
+  );
+    router.post(
+    "/ideas/:id/comments",
+    requireAnyRole(["STAFF", "QA_COORDINATOR", "QA_MANAGER"]),
+    ideaController.createComment
   );
 
   return router;

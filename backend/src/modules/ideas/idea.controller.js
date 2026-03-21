@@ -1,9 +1,12 @@
 export class IdeaController {
-  constructor({ ideaService }) {
+  constructor({ ideaService, commentService = null }) {
     this.ideaService = ideaService;
+    this.commentService = commentService;
     this.listGlobalIdeas = this.listGlobalIdeas.bind(this);
     this.getLatestIdeas = this.getLatestIdeas.bind(this);
     this.getIdeaDetail = this.getIdeaDetail.bind(this);
+    this.createComment = this.createComment.bind(this);
+    this.listComments = this.listComments.bind(this);
     this.submit = this.submit.bind(this);
   }
 
@@ -49,6 +52,37 @@ export class IdeaController {
 
       return res.status(200).json({
         data: idea,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+    async createComment(req, res, next) {
+    try {
+      const { content, isAnonymous } = req.body || {};
+      const comment = await this.commentService.createComment(req.params.id, { content, isAnonymous }, req.user ?? null);
+
+      return res.status(201).json({
+        data: comment,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async listComments(req, res, next) {
+    try {
+      const result = await this.commentService.listComments(req.params.id, req.query || {}, req.user ?? null);
+
+      return res.status(200).json({
+        data: result.items,
+        meta: {
+          page: result.page,
+          limit: result.limit,
+          total: result.total,
+          totalPages: result.totalPages,
+        },
       });
     } catch (err) {
       return next(err);

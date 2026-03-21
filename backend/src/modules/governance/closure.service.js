@@ -16,6 +16,16 @@ export class ClosureService {
     this.academicYearRepo = academicYearRepo;
   }
 
+    async getAcademicYearByIdOrThrow(academicYearId) {
+    const academicYear = await this.academicYearRepo.findById(academicYearId);
+
+    if (!academicYear) {
+      throw AppError.notFound("Khong tim thay academic year.", { id: academicYearId }, "ACADEMIC_YEAR_NOT_FOUND");
+    }
+
+    return academicYear;
+  }
+
   async getActiveAcademicYearOrThrow() {
     const activeAcademicYear = await this.academicYearRepo.findActiveYear();
 
@@ -42,6 +52,13 @@ export class ClosureService {
     const activeAcademicYear = await this.getActiveAcademicYearOrThrow();
 
     return referenceDate.getTime() <= activeAcademicYear.finalClosureDate.getTime();
+  }
+
+    async isCommentOpenForAcademicYear(academicYearId, now = new Date()) {
+    const referenceDate = normalizeReferenceDate(now);
+    const academicYear = await this.getAcademicYearByIdOrThrow(academicYearId);
+
+    return referenceDate.getTime() <= academicYear.finalClosureDate.getTime();
   }
 
   async isExportAllowed(now = new Date()) {
