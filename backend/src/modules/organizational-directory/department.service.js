@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { departmentRepo as defaultDepartmentRepo } from "./department.repo.js";
+import { staffRepo as defaultStaffRepo } from "./staff.repo.js";
 import { AppError } from "../../shared/errors/app-error.js";
 
 const DEFAULT_PAGE = 1;
@@ -89,6 +90,48 @@ function normalizeName(value, { required } = {}) {
   return normalized;
 }
 
+function normalizeDescription(value, { required = false } = {}) {
+  if (value === undefined) {
+    if (required) {
+      throw AppError.badRequest(
+        "Truong description la bat buoc.",
+        { field: "description" },
+        "VALIDATION_ERROR"
+      );
+    }
+
+    return undefined;
+  }
+
+  if (value === null) {
+    if (required) {
+      throw AppError.badRequest(
+        "Truong description khong duoc de trong.",
+        { field: "description" },
+        "VALIDATION_ERROR"
+      );
+    }
+
+    return null;
+  }
+
+  const normalized = String(value).replace(/\s+/g, " ").trim();
+
+  if (!normalized) {
+    if (required) {
+      throw AppError.badRequest(
+        "Truong description khong duoc de trong.",
+        { field: "description" },
+        "VALIDATION_ERROR"
+      );
+    }
+
+    return null;
+  }
+
+  return normalized;
+}
+
 function ensureValidIdentifier(id) {
   if (!mongoose.isValidObjectId(id)) {
     throw AppError.badRequest("Department id khong hop le.", { id }, "INVALID_IDENTIFIER");
@@ -104,13 +147,15 @@ function toDuplicateCodeError(code) {
 }
 
 export class DepartmentService {
-  constructor({ departmentRepo = defaultDepartmentRepo } = {}) {
+  constructor({ departmentRepo = defaultDepartmentRepo, staffRepo = defaultStaffRepo } = {}) {
     this.departmentRepo = departmentRepo;
+    this.staffRepo = staffRepo;
   }
 
   async createDepartment(payload = {}) {
     const code = normalizeCode(payload.code, { required: true });
     const name = normalizeName(payload.name, { required: true });
+    const description = normalizeDescription(payload.description, { required: false });
     const isActive = parseBooleanValue(payload.isActive, "isActive") ?? true;
 
     const existing = await this.departmentRepo.findByCode(code);
@@ -118,8 +163,13 @@ export class DepartmentService {
       throw toDuplicateCodeError(code);
     }
 
+    const createPayload = { code, name, isActive };
+    if (description !== undefined && description !== null) {
+      createPayload.description = description;
+    }
+
     try {
-      return await this.departmentRepo.create({ code, name, isActive });
+      return await this.departmentRepo.create(createPayload);
     } catch (err) {
       if (err?.code === 11000 && err?.keyPattern?.code) {
         throw toDuplicateCodeError(code);
@@ -151,30 +201,101 @@ export class DepartmentService {
   }
 
   async updateDepartment(id, patch = {}) {
-    await this.getDepartment(id);
-
+    const existingDepartment = await this.getDepartment(id);
     const normalizedPatch = {};
-    const nextName = normalizeName(patch.name, { required: false });
+    const unsetPatch = {};
+    const nextCode = normalizeCode(patch.code, { required: false });
+      const nextName = normalizeName(patch.name, { required: false });
+      const nextDescription = normalizeDescription(patch.description, { required: false });
     const nextIsActive = parseBooleanValue(patch.isActive, "isActive");
+
+    if (nextCode !== undefined) {
+      if (nextCode !== existingDepartment.code) {
+        const departmentWithSameCode = await this.departmentRepo.findByCode(nextCode);
+
+        if (departmentWithSameCode && String(departmentWithSameCode._id) !== String(existingDepartment._id)) {
+          throw toDuplicateCodeError(nextCode);
+        }
+      }
+
+      normalizedPatch.code = nextCode;
+    }
 
     if (nextName !== undefined) {
       normalizedPatch.name = nextName;
+    }
+
+    if (nextDescription !== undefined) {
+      if (nextDescription === null) {
+        unsetPatch.description = 1;
+      } else {
+        normalizedPatch.description = nextDescription;
+      }
     }
 
     if (nextIsActive !== undefined) {
       normalizedPatch.isActive = nextIsActive;
     }
 
-    if (Object.keys(normalizedPatch).length === 0) {
+    if (Object.keys(normalizedPatch).length === 0 && Object.keys(unsetPatch).length === 0) {
       throw AppError.badRequest("Khong co truong nao de cap nhat.", null, "EMPTY_UPDATE_PAYLOAD");
     }
 
-    const updatedDepartment = await this.departmentRepo.updateById(id, normalizedPatch);
+    const updatePayload = {};
+    if (Object.keys(normalizedPatch).length > 0) {
+      updatePayload.$set = normalizedPatch;
+    }
+    if (Object.keys(unsetPatch).length > 0) {
+      updatePayload.$unset = unsetPatch;
+    }
+
+    let updatedDepartment;
+    try {
+      updatedDepartment = await this.departmentRepo.updateById(id, updatePayload);
+    } catch (err) {
+      if (err?.code === 11000 && err?.keyPattern?.code) {
+        throw toDuplicateCodeError(nextCode ?? existingDepartment.code);
+      }
+
+      throw err;
+    }
 
     if (!updatedDepartment) {
       throw AppError.notFound("Khong tim thay department.", { id }, "DEPARTMENT_NOT_FOUND");
     }
 
     return updatedDepartment;
+  }
+
+  async deactivateDepartment(id) {
+    await this.getDepartment(id);
+
+    const updatedDepartment = await this.departmentRepo.updateById(id, { isActive: false });
+
+    if (!updatedDepartment) {
+      throw AppError.notFound("Khong tim thay department.", { id }, "DEPARTMENT_NOT_FOUND");
+    }
+
+    return updatedDepartment;
+  }
+
+  async deleteDepartment(id) {
+    await this.getDepartment(id);
+
+    const departmentInUse = await this.staffRepo.existsByDepartmentId(id);
+
+    if (departmentInUse) {
+      throw AppError.conflict(
+        "Department dang duoc su dung boi staff.",
+        { departmentId: id },
+        "DEPARTMENT_IN_USE"
+      );
+    }
+
+    const deletedDepartment = await this.departmentRepo.deleteById(id);
+
+    if (!deletedDepartment) {
+      throw new AppError("Khong the xoa department.", 500, "INTERNAL_ERROR");
+    }
   }
 }

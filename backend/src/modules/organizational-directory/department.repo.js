@@ -61,10 +61,15 @@ async function updateById(id, patch, options = {}) {
   return Department.findByIdAndUpdate(id, patch, queryOptions);
 }
 
+async function deleteById(id) {
+  return Department.findByIdAndDelete(id);
+}
+
 export const departmentRepo = {
   create,
   findById,
   findByCode,
   findAll,
   updateById,
+  deleteById,
 };

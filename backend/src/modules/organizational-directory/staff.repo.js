@@ -89,6 +89,10 @@ async function findCoordinatorByDepartment(departmentId, excludedId = null) {
   return Staff.findOne(query);
 }
 
+async function existsByDepartmentId(departmentId) {
+  return Boolean(await Staff.exists({ departmentId }));
+}
+
 export const staffRepo = {
   findByEmail,
   findById,
@@ -96,4 +100,5 @@ export const staffRepo = {
   findAll,
   updateById,
   findCoordinatorByDepartment,
+  existsByDepartmentId,
 };

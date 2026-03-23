@@ -1,9 +1,24 @@
 export class DepartmentController {
   constructor({ departmentService }) {
     this.departmentService = departmentService;
+    this.getById = this.getById.bind(this);
     this.create = this.create.bind(this);
     this.list = this.list.bind(this);
     this.update = this.update.bind(this);
+    this.deactivate = this.deactivate.bind(this);
+    this.remove = this.remove.bind(this);
+  }
+
+  async getById(req, res, next) {
+    try {
+      const department = await this.departmentService.getDepartment(req.params.id);
+
+      return res.status(200).json({
+        data: department,
+      });
+    } catch (err) {
+      return next(err);
+    }
   }
 
   async create(req, res, next) {
@@ -43,6 +58,28 @@ export class DepartmentController {
       return res.status(200).json({
         data: department,
       });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async deactivate(req, res, next) {
+    try {
+      const department = await this.departmentService.deactivateDepartment(req.params.id);
+
+      return res.status(200).json({
+        data: department,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async remove(req, res, next) {
+    try {
+      await this.departmentService.deleteDepartment(req.params.id);
+
+      return res.status(204).send();
     } catch (err) {
       return next(err);
     }

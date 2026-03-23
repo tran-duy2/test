@@ -37,7 +37,7 @@ function createContainer() {
   const authService = new AuthService();
   const academicYearService = new AcademicYearService();
   const closureService = new ClosureService();
-  const departmentService = new DepartmentService({ departmentRepo });
+  const departmentService = new DepartmentService({ departmentRepo, staffRepo });
   const staffService = new StaffService({ staffRepo, departmentRepo });
   const categoryService = new CategoryService({ categoryRepo });
   const viewService = new ViewService({ viewRepo, ideaRepo });

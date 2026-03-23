@@ -9,9 +9,12 @@ function createOrganizationalDirectoryRouter({ departmentController, staffContro
   router.use(authenticateAccessToken);
   router.use(requireRole("ADMIN"));
 
+  router.get("/departments/:id", departmentController.getById);
   router.get("/departments", departmentController.list);
   router.post("/departments", departmentController.create);
   router.patch("/departments/:id", departmentController.update);
+  router.patch("/departments/:id/deactivate", departmentController.deactivate);
+  router.delete("/departments/:id", departmentController.remove);
 
   router.get("/staff", staffController.list);
   router.get("/staff/:id", staffController.getById);

@@ -206,6 +206,14 @@ export class StaffService {
       );
     }
 
+    if (department.isActive === false) {
+      throw AppError.conflict(
+        "Department da ngung hoat dong.",
+        { departmentId },
+        "DEPARTMENT_INACTIVE"
+      );
+    }
+
     return department;
   }
 
