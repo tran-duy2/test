@@ -268,6 +268,26 @@ async function findMostPopular({ academicYearId, page = 1, limit = 5 } = {}) {
     totalPages: total === 0 ? 0 : Math.ceil(total / limit),
   };
 }
+async function findMostViewed({ page = 1, limit = 5 } = {}) {
+  const skip = (page - 1) * limit;
+  const query = {};
+
+  const [items, total] = await Promise.all([
+    applyReadModel(Idea.find(query))
+      .sort({ viewCount: -1, createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit),
+    Idea.countDocuments(query),
+  ]);
+
+  return {
+    items,
+    page,
+    limit,
+    total,
+    totalPages: total === 0 ? 0 : Math.ceil(total / limit),
+  };
+}
 
 async function updateById(id, patch) {
 return Idea.findByIdAndUpdate(id, patch, { new: true });
@@ -287,6 +307,7 @@ findById,
 findDetailById,
 findAll,
 findMostPopular,
+findMostViewed,
 updateById,
 incrementViewCount,
 deleteById,

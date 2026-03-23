@@ -18,6 +18,7 @@ attachmentCount: { type: Number, default: 0, min: 0 },
 IdeaSchema.index({ authorId: 1, createdAt: -1 });
 IdeaSchema.index({ departmentId: 1, createdAt: -1 });
 IdeaSchema.index({ academicYearId: 1, createdAt: -1 });
+IdeaSchema.index({ viewCount: -1, createdAt: -1, _id: -1 });
 
 IdeaSchema.set("toJSON", {
 transform: (_doc, ret) => {

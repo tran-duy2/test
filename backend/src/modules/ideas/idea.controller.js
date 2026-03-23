@@ -3,6 +3,7 @@ export class IdeaController {
     this.ideaService = ideaService;
     this.commentService = commentService;
     this.voteService = voteService;
+        this.getMostViewed = this.getMostViewed.bind(this);
     this.listGlobalIdeas = this.listGlobalIdeas.bind(this);
     this.getLatestIdeas = this.getLatestIdeas.bind(this);
     this.getMostPopular = this.getMostPopular.bind(this);
@@ -13,6 +14,23 @@ export class IdeaController {
     this.submit = this.submit.bind(this);
 
 
+  }
+  async getMostViewed(req, res, next) {
+    try {
+      const result = await this.ideaService.getMostViewed(req.query || {}, req.user ?? null);
+
+      return res.status(200).json({
+        data: result.items,
+        meta: {
+          page: result.page,
+          limit: result.limit,
+          total: result.total,
+          totalPages: result.totalPages,
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
   }
   async getMostPopular(req, res, next) {
     try {

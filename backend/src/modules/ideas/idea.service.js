@@ -285,6 +285,21 @@ return;
 
 await Promise.allSettled([this.attachmentStorage.deleteUploadedFiles(files)]);
 }
+
+async getMostViewed(query = {}, viewerContext = null) {
+    const page = parsePositiveInteger(query.page, DEFAULT_PAGE);
+    const result = await this.ideaRepo.findMostViewed({
+      page,
+      limit: GLOBAL_LIST_LIMIT,
+    });
+
+    return {
+      ...result,
+      items: result.items.map((idea) =>
+        this.serializeIdeaForRead(idea, { viewerContext, includeAttachments: false })
+      ),
+    };
+  }
 async getMostPopular(query = {}, viewerContext = null) {
     const page = parsePositiveInteger(query.page, DEFAULT_PAGE);
     const activeAcademicYear = await this.closureService.getActiveAcademicYearOrThrow();
