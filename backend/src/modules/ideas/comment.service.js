@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import { AppError } from "../../shared/errors/app-error.js";
 import { commentRepo as defaultCommentRepo } from "./comment.repo.js";
+import { ERROR_CODES } from "../../shared/errors/error-codes.js";
 import { ideaRepo as defaultIdeaRepo } from "./idea.repo.js";
 import { staffRepo as defaultStaffRepo } from "../organizational-directory/staff.repo.js";
 import { ClosureService } from "../governance/closure.service.js";
@@ -10,6 +11,7 @@ const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 10;
 const MAX_LIMIT = 50;
 const ANONYMOUS_VIEWER_ROLES = new Set(["ADMIN", "QA_MANAGER", "QA_COORDINATOR"]);
+    const commentWindow = await this.closureService.getCommentWindowForAcademicYearOrThrow(academicYearId);
 
 function normalizeIdeaId(ideaId) {
   if (!mongoose.isValidObjectId(ideaId)) {
@@ -212,13 +214,10 @@ export class CommentService {
     const academicYearId = extractIdentifier(idea.academicYearId);
     const isCommentOpen = await this.closureService.isCommentOpenForAcademicYear(academicYearId);
 
-    if (!isCommentOpen) {
-      const academicYear = await this.closureService.getAcademicYearByIdOrThrow(academicYearId);
-
+    if (Date.now() > commentWindow.finalClosureDate.getTime()) {
       throw AppError.forbidden(
-        "Da qua han binh luan cho idea nay.",
-        { finalClosureDate: academicYear.finalClosureDate ?? null },
-        "COMMENTING_CLOSED"
+        { finalClosureDate: commentWindow.finalClosureDate },
+        ERROR_CODES.COMMENTING_CLOSED
       );
     }
 

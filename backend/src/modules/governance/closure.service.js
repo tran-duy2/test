@@ -1,11 +1,35 @@
 import { academicYearRepo as defaultAcademicYearRepo } from "./academic-year.repo.js";
 import { AppError } from "../../shared/errors/app-error.js";
+import { ERROR_CODES } from "../../shared/errors/error-codes.js";
 
 function normalizeReferenceDate(now) {
   const parsedDate = now instanceof Date ? new Date(now.getTime()) : new Date(now);
 
   if (Number.isNaN(parsedDate.getTime())) {
     throw AppError.badRequest("Thoi diem kiem tra khong hop le.", { now }, "INVALID_REFERENCE_DATE");
+  }
+
+  return parsedDate;
+}
+function ensureValidDateField(value, field, context = {}) {
+  if (value === undefined || value === null) {
+    throw new AppError(
+      `Academic year chua cau hinh ${field}.`,
+      422,
+      ERROR_CODES.CLOSURE_CONFIG_MISSING,
+      context
+    );
+  }
+
+  const parsedDate = value instanceof Date ? new Date(value.getTime()) : new Date(value);
+
+  if (Number.isNaN(parsedDate.getTime())) {
+    throw new AppError(
+      `Academic year co ${field} khong hop le.`,
+      422,
+      ERROR_CODES.CLOSURE_CONFIG_MISSING,
+      context
+    );
   }
 
   return parsedDate;
@@ -43,8 +67,24 @@ export class ClosureService {
   async isIdeaSubmissionOpen(now = new Date()) {
     const referenceDate = normalizeReferenceDate(now);
     const activeAcademicYear = await this.getActiveAcademicYearOrThrow();
+    const finalClosureDate = ensureValidDateField(activeAcademicYear.finalClosureDate, "finalClosureDate", {
+      academicYearId: String(activeAcademicYear._id),
+      
+    });
+     return referenceDate.getTime() <= finalClosureDate.getTime();
+  }
+   async getCommentWindowForAcademicYearOrThrow(academicYearId) {
+    const academicYear = await this.getAcademicYearByIdOrThrow(academicYearId);
 
-    return referenceDate.getTime() <= activeAcademicYear.closureDate.getTime();
+    return {
+      academicYearId: String(academicYear._id),
+      closureDate: ensureValidDateField(academicYear.closureDate, "closureDate", {
+        academicYearId: String(academicYear._id),
+      }),
+      finalClosureDate: ensureValidDateField(academicYear.finalClosureDate, "finalClosureDate", {
+        academicYearId: String(academicYear._id),
+      }),
+    };
   }
 
   async isCommentOpen(now = new Date()) {
@@ -56,9 +96,9 @@ export class ClosureService {
 
     async isCommentOpenForAcademicYear(academicYearId, now = new Date()) {
     const referenceDate = normalizeReferenceDate(now);
-    const academicYear = await this.getAcademicYearByIdOrThrow(academicYearId);
+        const commentWindow = await this.getCommentWindowForAcademicYearOrThrow(academicYearId);
 
-    return referenceDate.getTime() <= academicYear.finalClosureDate.getTime();
+        return referenceDate.getTime() <= commentWindow.finalClosureDate.getTime();
   }
 
   async isExportAllowed(now = new Date()) {
