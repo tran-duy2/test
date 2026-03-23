@@ -147,7 +147,9 @@ export class CommentService {
 
   serializeAuthor(author, viewerContext, isAnonymous = false) {
     if (isAnonymous && !this.canRevealAnonymousIdentity(viewerContext)) {
-      return null;
+      return {
+        displayName: "Anonymous",
+      };
     }
 
     const plain = toPlainObject(author);
@@ -178,13 +180,7 @@ export class CommentService {
   }
 
   serializeLatestFeedAuthor(author, viewerContext, isAnonymous = false) {
-    if (isAnonymous && !this.canRevealAnonymousIdentity(viewerContext)) {
-      return {
-        displayName: "Anonymous",
-      };
-    }
-
-    return this.serializeAuthor(author, viewerContext, false);
+        return this.serializeAuthor(author, viewerContext, isAnonymous);
   }
 
   serializeLatestComment(comment, viewerContext = null) {
