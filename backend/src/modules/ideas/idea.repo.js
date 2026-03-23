@@ -1,4 +1,6 @@
+import mongoose from "mongoose";
 import Idea from "./idea.schema.js";
+import IdeaVote from "./vote.schema.js";
 import mongoose from "mongoose";
 import IdeaVote from "./vote.schema.js";
 
@@ -29,6 +31,120 @@ const [items, total] = await Promise.all([
 applyReadModel(Idea.find(query)).sort(sort).skip(skip).limit(limit),
 Idea.countDocuments(query),
 ]);
+
+function normalizeObjectId(value) {
+  if (!mongoose.isValidObjectId(value)) {
+    return value;
+  }
+
+  return new mongoose.Types.ObjectId(String(value));
+}
+
+async function findMostPopular({ academicYearId, page = 1, limit = 5 } = {}) {
+  const skip = (page - 1) * limit;
+  const normalizedAcademicYearId = normalizeObjectId(academicYearId);
+  const matchQuery = { academicYearId: normalizedAcademicYearId };
+
+  const [rankedItems, total] = await Promise.all([
+    Idea.aggregate([
+      { $match: matchQuery },
+      {
+        $lookup: {
+          from: IdeaVote.collection.name,
+          localField: "_id",
+          foreignField: "ideaId",
+          as: "votes",
+        },
+      },
+      {
+        $addFields: {
+          upCount: {
+            $size: {
+              $filter: {
+                input: "$votes",
+                as: "vote",
+                cond: { $eq: ["$$vote.type", "UP"] },
+              },
+            },
+          },
+          downCount: {
+            $size: {
+              $filter: {
+                input: "$votes",
+                as: "vote",
+                cond: { $eq: ["$$vote.type", "DOWN"] },
+              },
+            },
+          },
+        },
+      },
+      {
+        $addFields: {
+          score: { $subtract: ["$upCount", "$downCount"] },
+        },
+      },
+      {
+        $sort: {
+          score: -1,
+          viewCount: -1,
+          createdAt: -1,
+          _id: -1,
+        },
+      },
+      { $skip: skip },
+      { $limit: limit },
+      {
+        $project: {
+          _id: 1,
+          score: 1,
+          upCount: 1,
+          downCount: 1,
+        },
+      },
+    ]),
+    Idea.countDocuments(matchQuery),
+  ]);
+
+  const ideaIds = rankedItems.map((item) => item._id);
+
+  if (ideaIds.length === 0) {
+    return {
+      items: [],
+      page,
+      limit,
+      total,
+      totalPages: total === 0 ? 0 : Math.ceil(total / limit),
+    };
+  }
+
+  const ideas = await applyReadModel(Idea.find({ _id: { $in: ideaIds } }));
+  const ideasById = new Map(ideas.map((idea) => [String(idea._id), idea]));
+
+  return {
+    items: rankedItems
+      .map((item) => {
+        const idea = ideasById.get(String(item._id));
+
+        if (!idea) {
+          return null;
+        }
+
+        const serializedIdea = typeof idea.toObject === "function" ? idea.toObject() : { ...idea };
+
+        return {
+          ...serializedIdea,
+          score: Number(item.score ?? 0),
+          upCount: Number(item.upCount ?? 0),
+          downCount: Number(item.downCount ?? 0),
+        };
+      })
+      .filter(Boolean),
+    page,
+    limit,
+    total,
+    totalPages: total === 0 ? 0 : Math.ceil(total / limit),
+  };
+}
 
 return {
 items,
@@ -170,8 +286,8 @@ create,
 findById,
 findDetailById,
 findAll,
+findMostPopular,
 updateById,
-  findMostPopular,
-  incrementViewCount,
+incrementViewCount,
 deleteById,
 };
