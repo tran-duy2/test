@@ -14,6 +14,7 @@ function createIdeasRouter({ ideaController }) {
     requireAnyRole(["ADMIN", "STAFF", "QA_COORDINATOR", "QA_MANAGER"]),
     ideaController.getLatestIdeas
   );
+    router.get("/ideas/most-popular", ideaController.getMostPopular);
   router.get("/ideas/:id/comments", ideaController.listComments);
   router.get("/ideas/:id", ideaController.getIdeaDetail);
 

@@ -7,11 +7,29 @@ export class IdeaController {
     this.listGlobalIdeas = this.listGlobalIdeas.bind(this);
     this.getLatestIdeas = this.getLatestIdeas.bind(this);
     this.getIdeaDetail = this.getIdeaDetail.bind(this);
+    this.getMostPopular = this.getMostPopular.bind(this);
     this.createComment = this.createComment.bind(this);
     this.listComments = this.listComments.bind(this);
     this.submit = this.submit.bind(this);
 
 
+  }
+  async getMostPopular(req, res, next) {
+    try {
+      const result = await this.ideaService.getMostPopular(req.query || {}, req.user ?? null);
+
+      return res.status(200).json({
+        data: result.items,
+        meta: {
+          page: result.page,
+          limit: result.limit,
+          total: result.total,
+          totalPages: result.totalPages,
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
   }
   
   async setVote(req, res, next) {

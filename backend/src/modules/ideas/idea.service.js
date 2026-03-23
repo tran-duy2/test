@@ -254,6 +254,17 @@ attachments: serializedAttachments,
 };
 }
 
+serializeMostPopularIdea(idea, viewerContext = null) {
+    const serializedIdea = this.serializeIdeaForRead(idea, { viewerContext, includeAttachments: false });
+    const plainIdea = toPlainObject(idea);
+
+    return {
+      ...serializedIdea,
+      upVotesCount: Number(plainIdea?.upCount ?? 0),
+      downVotesCount: Number(plainIdea?.downCount ?? 0),
+      popularityScore: Number(plainIdea?.score ?? 0),
+    };
+  }
 async cleanupTemporaryFiles(files = []) {
 if (!Array.isArray(files) || files.length === 0) {
 return;
@@ -261,6 +272,20 @@ return;
 
 await Promise.allSettled([this.attachmentStorage.deleteUploadedFiles(files)]);
 }
+async getMostPopular(query = {}, viewerContext = null) {
+    const page = parsePositiveInteger(query.page, DEFAULT_PAGE);
+    const activeAcademicYear = await this.closureService.getActiveAcademicYearOrThrow();
+    const result = await this.ideaRepo.findMostPopular({
+      academicYearId: String(activeAcademicYear._id),
+      page,
+      limit: GLOBAL_LIST_LIMIT,
+    });
+
+    return {
+      ...result,
+      items: result.items.map((idea) => this.serializeMostPopularIdea(idea, viewerContext)),
+    };
+  }
 
 async cleanupFailedCreate(ideaId, temporaryFiles = [], movedFiles = []) {
 const directoryPaths = [...new Set(movedFiles.map((file) => file?.directoryPath).filter(Boolean))];
