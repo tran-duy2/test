@@ -16,8 +16,9 @@ function createIdeasRouter({ ideaController, termsConsentService }) {
     requireAnyRole(["ADMIN", "STAFF", "QA_COORDINATOR", "QA_MANAGER"]),
     ideaController.getLatestIdeas
   );
-    router.get("/ideas/most-viewed", ideaController.getMostViewed);
+  router.get("/ideas/most-viewed", ideaController.getMostViewed);
   router.get("/ideas/most-popular", ideaController.getMostPopular);
+  router.get("/ideas/comments/latest", ideaController.getLatestComments);
   router.get("/ideas/:id/comments", ideaController.listComments);
   router.get("/ideas/:id", ideaController.getIdeaDetail);
 
@@ -41,5 +42,3 @@ function createIdeasRouter({ ideaController, termsConsentService }) {
 
   return router;
 }
-
-export { createIdeasRouter };

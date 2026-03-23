@@ -11,6 +11,7 @@ const CommentSchema = new mongoose.Schema(
 );
 
 CommentSchema.index({ ideaId: 1, createdAt: -1 });
+CommentSchema.index({ createdAt: -1, _id: -1 });
 
 CommentSchema.set("toJSON", {
   transform: (_doc, ret) => {
