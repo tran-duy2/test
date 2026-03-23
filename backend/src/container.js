@@ -14,16 +14,19 @@ import { categoryRepo } from "./modules/taxonomy/category.repo.js";
 import { CategoryService } from "./modules/taxonomy/category.service.js";
 import { CategoryController } from "./modules/taxonomy/category.controller.js";
 import { ideaRepo } from "./modules/ideas/idea.repo.js";
-import { IdeaService } from "./modules/ideas/idea.service.js";
-import { IdeaController } from "./modules/ideas/idea.controller.js";
+import { voteRepo } from "./modules/ideas/vote.repo.js";
+import { attachmentRepo } from "./modules/ideas/attachment.repo.js";
+import { attachmentStorage } from "./modules/ideas/attachment.storage.js";
 import { commentRepo } from "./modules/ideas/comment.repo.js";
 import { viewRepo } from "./modules/ideas/view.repo.js";
 import { ViewService } from "./modules/ideas/view.service.js";
 import { CommentService } from "./modules/ideas/comment.service.js";
-import { attachmentRepo } from "./modules/ideas/attachment.repo.js";
-import { attachmentStorage } from "./modules/ideas/attachment.storage.js";
-import { voteRepo } from "./modules/ideas/vote.repo.js";
 import { VoteService } from "./modules/ideas/vote.service.js";
+import { IdeaService } from "./modules/ideas/idea.service.js";
+import { IdeaController } from "./modules/ideas/idea.controller.js";
+import { termsConsentRepo } from "./modules/terms-consent/terms-consent.repo.js";
+import { TermsConsentService } from "./modules/terms-consent/terms-consent.service.js";
+import { TermsConsentController } from "./modules/terms-consent/terms-consent.controller.js";
 
 function createContainer() {
   const mongoClient = new MongoClient({
@@ -44,13 +47,17 @@ function createContainer() {
     staffRepo,
     closureService,
   });
-   const voteService = new VoteService({
+  const voteService = new VoteService({
     voteRepo,
     ideaRepo,
     staffRepo,
   });
- const ideaService = new IdeaService({
+  const termsConsentService = new TermsConsentService({
+    termsConsentRepo,
+  });
+  const ideaService = new IdeaService({
     ideaRepo,
+    voteRepo,
     attachmentRepo,
     attachmentStorage,
     categoryRepo,
@@ -58,7 +65,6 @@ function createContainer() {
     closureService,
     viewService,
   });
-  
 
   // Controllers
   const identityController = new IdentityController({
@@ -76,10 +82,13 @@ function createContainer() {
   const categoryController = new CategoryController({
     categoryService,
   });
-   const ideaController = new IdeaController({
-    commentService,
-        voteService,
+  const ideaController = new IdeaController({
     ideaService,
+    commentService,
+    voteService,
+  });
+  const termsConsentController = new TermsConsentController({
+    termsConsentService,
   });
 
   return {
@@ -90,6 +99,7 @@ function createContainer() {
       staffController,
       categoryController,
       ideaController,
+      termsConsentController,
     },
     database: {
       mongoClient,
@@ -101,10 +111,11 @@ function createContainer() {
       departmentService,
       staffService,
       categoryService,
-      commentService,
       viewService,
-            voteService,
+      commentService,
+      voteService,
       ideaService,
+      termsConsentService,
     },
   };
 }

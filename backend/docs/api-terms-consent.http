@@ -1,0 +1,53 @@
+###
+# Login to get a bearer token for a staff or QA coordinator account.
+POST http://localhost:3001/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "staff@example.com",
+  "password": "password123"
+}
+
+###
+# Check current terms consent status for the logged-in user.
+GET http://localhost:3001/api/terms-consent/status
+Authorization: Bearer REPLACE_WITH_ACCESS_TOKEN
+
+###
+# Accept the current terms version.
+POST http://localhost:3001/api/terms-consent/accept
+Authorization: Bearer REPLACE_WITH_ACCESS_TOKEN
+Content-Type: application/json
+
+{
+  "version": "v1"
+}
+
+###
+# Submit an idea before accepting terms.
+# Use a user without an existing terms consent record.
+# Expected: HTTP 412 and error.code = TERMS_NOT_ACCEPTED.
+POST http://localhost:3001/api/ideas
+Authorization: Bearer REPLACE_WITH_ACCESS_TOKEN
+Content-Type: application/json
+
+{
+  "title": "Y tuong chua dong y dieu khoan",
+  "description": "Request nay dung de xac minh middleware consent chan submit.",
+  "categoryId": "REPLACE_WITH_CATEGORY_ID",
+  "isAnonymous": false
+}
+
+###
+# Submit an idea after accepting terms.
+# Expected: HTTP 201 and a created idea payload.
+POST http://localhost:3001/api/ideas
+Authorization: Bearer REPLACE_WITH_ACCESS_TOKEN
+Content-Type: application/json
+
+{
+  "title": "Y tuong da dong y dieu khoan",
+  "description": "Request nay dung de xac minh submit idea hoat dong binh thuong sau consent.",
+  "categoryId": "REPLACE_WITH_CATEGORY_ID",
+  "isAnonymous": false
+}

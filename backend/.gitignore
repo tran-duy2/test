@@ -5,7 +5,8 @@ jspm_packages/
 # Build output
 dist/
 build/
-docs/
+docs/*
+!docs/api-terms-consent.http
 coverage/
 .nyc_output/
 
@@ -40,3 +41,4 @@ Thumbs.db
 .eslintcache
 .npm/
 .pnpm-store/
+
