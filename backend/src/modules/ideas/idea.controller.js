@@ -1,13 +1,30 @@
 export class IdeaController {
-  constructor({ ideaService, commentService = null }) {
+  constructor({ ideaService, commentService = null,voteService = null }) {
     this.ideaService = ideaService;
     this.commentService = commentService;
+        this.voteService = voteService;
+            this.setVote = this.setVote.bind(this);
     this.listGlobalIdeas = this.listGlobalIdeas.bind(this);
     this.getLatestIdeas = this.getLatestIdeas.bind(this);
     this.getIdeaDetail = this.getIdeaDetail.bind(this);
     this.createComment = this.createComment.bind(this);
     this.listComments = this.listComments.bind(this);
     this.submit = this.submit.bind(this);
+
+
+  }
+  
+  async setVote(req, res, next) {
+    try {
+      const { type } = req.body || {};
+      const result = await this.voteService.setVote(req.params.id, req.user ?? null, type);
+
+      return res.status(200).json({
+        data: result,
+      });
+    } catch (err) {
+      return next(err);
+    }
   }
 
   async listGlobalIdeas(req, res, next) {

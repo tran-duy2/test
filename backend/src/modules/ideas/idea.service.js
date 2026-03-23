@@ -4,6 +4,7 @@ import { ideaRepo as defaultIdeaRepo } from "./idea.repo.js";
 import { attachmentRepo as defaultAttachmentRepo } from "./attachment.repo.js";
 import { attachmentStorage as defaultAttachmentStorage } from "./attachment.storage.js";
 import { categoryRepo as defaultCategoryRepo } from "../taxonomy/category.repo.js";
+import { voteRepo as defaultVoteRepo } from "./vote.repo.js";
 import { staffRepo as defaultStaffRepo } from "../organizational-directory/staff.repo.js";
 import { ClosureService } from "../governance/closure.service.js";
 
@@ -136,6 +137,7 @@ return plain;
 export class IdeaService {
 constructor({
 ideaRepo = defaultIdeaRepo,
+  voteRepo = defaultVoteRepo,
 attachmentRepo = defaultAttachmentRepo,
 attachmentStorage = defaultAttachmentStorage,
 categoryRepo = defaultCategoryRepo,
@@ -144,6 +146,7 @@ closureService = new ClosureService(),
     viewService = null,
 } = {}) {
 this.ideaRepo = ideaRepo;
+    this.voteRepo = voteRepo;
 this.attachmentRepo = attachmentRepo;
 this.attachmentStorage = attachmentStorage;
 this.categoryRepo = categoryRepo;
@@ -344,8 +347,23 @@ throw AppError.notFound("Khong tim thay idea.", { id }, "IDEA_NOT_FOUND");
       }
     }
 
-return this.serializeIdeaForRead(idea, { attachments, viewerContext });
+
+
+const [summary, currentVote] = await Promise.all([
+      this.voteRepo.summarizeByIdeaId(id),
+      mongoose.isValidObjectId(viewerId) ? this.voteRepo.findByIdeaAndVoter(id, viewerId) : Promise.resolve(null),
+    ]);
+
+    return {
+      ...this.serializeIdeaForRead(idea, { attachments, viewerContext }),
+      myVote: currentVote?.type ?? null,
+      upVotesCount: Number(summary.upCount ?? 0),
+      downVotesCount: Number(summary.downCount ?? 0),
+      popularityScore: Number(summary.score ?? 0),
+    };
 }
+
+
 
 async createIdea(payload = {}, actor = null, files = []) {
 const uploadedFiles = Array.isArray(files) ? files : [];

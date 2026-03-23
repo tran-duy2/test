@@ -18,6 +18,12 @@ function createIdeasRouter({ ideaController }) {
   router.get("/ideas/:id", ideaController.getIdeaDetail);
 
   router.post(
+    "/ideas/:id/votes",
+    requireAnyRole(["STAFF", "QA_COORDINATOR"]),
+    ideaController.setVote
+  );
+
+  router.post(
     "/ideas",
     requireAnyRole(["STAFF", "QA_COORDINATOR"]),
     ideaAttachmentUploadMiddleware,

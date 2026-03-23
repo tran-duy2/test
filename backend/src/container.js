@@ -22,6 +22,8 @@ import { ViewService } from "./modules/ideas/view.service.js";
 import { CommentService } from "./modules/ideas/comment.service.js";
 import { attachmentRepo } from "./modules/ideas/attachment.repo.js";
 import { attachmentStorage } from "./modules/ideas/attachment.storage.js";
+import { voteRepo } from "./modules/ideas/vote.repo.js";
+import { VoteService } from "./modules/ideas/vote.service.js";
 
 function createContainer() {
   const mongoClient = new MongoClient({
@@ -41,6 +43,11 @@ function createContainer() {
     ideaRepo,
     staffRepo,
     closureService,
+  });
+   const voteService = new VoteService({
+    voteRepo,
+    ideaRepo,
+    staffRepo,
   });
  const ideaService = new IdeaService({
     ideaRepo,
@@ -71,6 +78,7 @@ function createContainer() {
   });
    const ideaController = new IdeaController({
     commentService,
+        voteService,
     ideaService,
   });
 
@@ -95,6 +103,7 @@ function createContainer() {
       categoryService,
       commentService,
       viewService,
+            voteService,
       ideaService,
     },
   };
