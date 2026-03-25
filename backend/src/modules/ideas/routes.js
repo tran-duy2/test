@@ -42,3 +42,5 @@ function createIdeasRouter({ ideaController, termsConsentService }) {
 
   return router;
 }
+
+export { createIdeasRouter };
