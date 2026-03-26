@@ -1,6 +1,6 @@
 import { AppError } from "../../shared/errors/app-error.js";
 import { viewRepo as defaultViewRepo } from "./view.repo.js";
-import { ideaRepo as defaultIdeaRepo } from "./idea.repo.js";
+import { ideaRepo as defaultIdeaRepo } from "./idea.repo.fixed.js";
 
 const VIEW_DEDUP_WINDOW_MS = 30 * 60 * 1000;
 

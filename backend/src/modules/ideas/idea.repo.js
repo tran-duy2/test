@@ -9,14 +9,6 @@ function applyReadModel(query) {
     .populate({ path: "departmentId", select: "code name" });
 }
 
-function normalizeObjectId(value) {
-  if (!mongoose.isValidObjectId(value)) {
-    return value;
-  }
-
-  return new mongoose.Types.ObjectId(String(value));
-}
-
 async function create(data) {
   return Idea.create(data);
 }
@@ -45,6 +37,14 @@ async function findAll({ page = 1, limit = 5, sort = { createdAt: -1 } } = {}) {
     total,
     totalPages: total === 0 ? 0 : Math.ceil(total / limit),
   };
+}
+
+function normalizeObjectId(value) {
+  if (!mongoose.isValidObjectId(value)) {
+    return value;
+  }
+
+  return new mongoose.Types.ObjectId(String(value));
 }
 
 async function findMostPopular({ academicYearId, page = 1, limit = 5 } = {}) {
@@ -85,29 +85,11 @@ async function findMostPopular({ academicYearId, page = 1, limit = 5 } = {}) {
           },
         },
       },
-      {
-        $addFields: {
-          score: { $subtract: ["$upCount", "$downCount"] },
-        },
-      },
-      {
-        $sort: {
-          score: -1,
-          viewCount: -1,
-          createdAt: -1,
-          _id: -1,
-        },
-      },
+      { $addFields: { score: { $subtract: ["$upCount", "$downCount"] } } },
+      { $sort: { score: -1, viewCount: -1, createdAt: -1, _id: -1 } },
       { $skip: skip },
       { $limit: limit },
-      {
-        $project: {
-          _id: 1,
-          score: 1,
-          upCount: 1,
-          downCount: 1,
-        },
-      },
+      { $project: { _id: 1, score: 1, upCount: 1, downCount: 1 } },
     ]),
     Idea.countDocuments(matchQuery),
   ]);
@@ -131,10 +113,7 @@ async function findMostPopular({ academicYearId, page = 1, limit = 5 } = {}) {
     items: rankedItems
       .map((item) => {
         const idea = ideasById.get(String(item._id));
-
-        if (!idea) {
-          return null;
-        }
+        if (!idea) return null;
 
         const serializedIdea =
           typeof idea.toObject === "function" ? idea.toObject() : { ...idea };

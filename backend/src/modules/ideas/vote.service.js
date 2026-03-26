@@ -1,7 +1,7 @@
 import mongoose from "mongoose";
 import { AppError } from "../../shared/errors/app-error.js";
 import { voteRepo as defaultVoteRepo } from "./vote.repo.js";
-import { ideaRepo as defaultIdeaRepo } from "./idea.repo.js";
+import { ideaRepo as defaultIdeaRepo } from "./idea.repo.fixed.js";
 import { staffRepo as defaultStaffRepo } from "../organizational-directory/staff.repo.js";
 
 function normalizeIdeaId(ideaId) {

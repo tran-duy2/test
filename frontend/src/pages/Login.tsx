@@ -1,4 +1,7 @@
 import type { CSSProperties, FormEvent } from 'react'
+import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { api } from '../services/api'
 
 const bodyStyle: CSSProperties = {
   ['--checkbox-tick-svg' as string]:
@@ -6,8 +9,35 @@ const bodyStyle: CSSProperties = {
 }
 
 export default function Login() {
+  const navigate = useNavigate()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+
+    void (async () => {
+      setSubmitting(true)
+      setError(null)
+      try {
+        const result = await api.post<{
+          accessToken: string
+          tokenType: string
+          expiresIn: number
+          user: unknown
+        }>('/api/auth/login', { email, password })
+
+        localStorage.setItem('accessToken', result.accessToken)
+        navigate('/feed')
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Login failed'
+        setError(message)
+      } finally {
+        setSubmitting(false)
+      }
+    })()
   }
 
   return (
@@ -52,6 +82,11 @@ export default function Login() {
 
               {/* Login Form */}
               <form className="space-y-6" method="POST" onSubmit={handleSubmit}>
+                {error && (
+                  <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    {error}
+                  </div>
+                )}
                 {/* Email Input */}
                 <div className="flex flex-col gap-2">
                   <label
@@ -67,6 +102,8 @@ export default function Login() {
                     autoComplete="email"
                     required
                     placeholder="user@university.edu"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                     className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-lg text-[#111318] dark:text-white focus:outline-0 focus:ring-2 focus:ring-primary/20 border border-[#dbdfe6] dark:border-gray-600 bg-white dark:bg-gray-800 focus:border-primary h-12 placeholder:text-[#616f89] px-[15px] text-base font-normal leading-normal transition-colors"
                   />
                 </div>
@@ -87,6 +124,8 @@ export default function Login() {
                       autoComplete="current-password"
                       required
                       placeholder="••••••••"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
                       className="form-input flex w-full min-w-0 flex-1 resize-none overflow-hidden rounded-l-lg rounded-r-none border border-r-0 border-[#dbdfe6] dark:border-gray-600 bg-white dark:bg-gray-800 focus:border-primary focus:ring-0 focus:z-10 h-12 placeholder:text-[#616f89] pl-[15px] pr-2 text-[#111318] dark:text-white text-base font-normal leading-normal"
                     />
                     <div className="text-[#616f89] dark:text-gray-400 flex border border-l-0 border-[#dbdfe6] dark:border-gray-600 bg-white dark:bg-gray-800 items-center justify-center pr-[15px] pl-2 rounded-r-lg cursor-pointer hover:text-primary transition-colors group-focus-within:border-primary group-focus-within:z-10">
@@ -122,9 +161,10 @@ export default function Login() {
                 <div>
                   <button
                     type="submit"
-                    className="flex w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg h-12 px-5 bg-primary hover:bg-blue-700 text-white text-base font-bold leading-normal tracking-[0.015em] transition-all shadow-md hover:shadow-lg active:scale-[0.98]"
+                    disabled={submitting}
+                    className="flex w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg h-12 px-5 bg-primary hover:bg-blue-700 text-white text-base font-bold leading-normal tracking-[0.015em] transition-all shadow-md hover:shadow-lg active:scale-[0.98] disabled:opacity-60 disabled:hover:bg-primary"
                   >
-                    <span className="truncate">Sign In</span>
+                    <span className="truncate">{submitting ? 'Signing in...' : 'Sign In'}</span>
                   </button>
                 </div>
               </form>
