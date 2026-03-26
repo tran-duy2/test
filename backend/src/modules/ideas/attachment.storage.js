@@ -32,6 +32,26 @@ function getIdeaDirectory(ideaId) {
   return path.join(ideaUploadsDirectory, String(ideaId));
 }
 
+function resolveAbsolutePath(storagePath) {
+  if (!storagePath) {
+    return null;
+  }
+
+  const normalizedStoragePath = String(storagePath).split("/").join(path.sep);
+  const resolvedPath = path.resolve(backendRootDirectory, normalizedStoragePath);
+  const relativePath = path.relative(backendRootDirectory, resolvedPath);
+
+  if (
+    !relativePath ||
+    relativePath.startsWith("..") ||
+    path.isAbsolute(relativePath)
+  ) {
+    return null;
+  }
+
+  return resolvedPath;
+}
+
 async function moveFilesToIdeaDirectory(files = [], ideaId) {
   if (!Array.isArray(files) || files.length === 0) {
     return [];
@@ -120,5 +140,6 @@ export const attachmentStorage = {
   moveFilesToIdeaDirectory,
   buildAttachmentRecords,
   deleteUploadedFiles,
+    resolveAbsolutePath,
   deleteDirectoryIfEmpty,
 };

@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import { AppError } from "../../shared/errors/app-error.js";
 import { ERROR_CODES } from "../../shared/errors/error-codes.js";
 import { commentRepo as defaultCommentRepo } from "./comment.repo.js";
-import { ideaRepo as defaultIdeaRepo } from "./idea.repo.js";
+import { ideaRepo as defaultIdeaRepo } from "./idea.repo.fixed.js";
 import { staffRepo as defaultStaffRepo } from "../organizational-directory/staff.repo.js";
 import { ClosureService } from "../governance/closure.service.js";
 

@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { AppError } from "../../shared/errors/app-error.js";
-import { ideaRepo as defaultIdeaRepo } from "./idea.repo.js";
+import { ideaRepo as defaultIdeaRepo } from "./idea.repo.fixed.js";
 import { attachmentRepo as defaultAttachmentRepo } from "./attachment.repo.js";
 import { attachmentStorage as defaultAttachmentStorage } from "./attachment.storage.js";
 import { categoryRepo as defaultCategoryRepo } from "../taxonomy/category.repo.js";

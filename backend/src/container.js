@@ -111,6 +111,8 @@ function createContainer() {
       departmentService,
       staffService,
       categoryService,
+      attachmentRepo,
+    attachmentStorage,
       viewService,
       commentService,
       voteService,
