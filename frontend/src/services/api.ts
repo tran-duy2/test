@@ -19,13 +19,27 @@ function withAuthHeaders(headers: Record<string, string> = {}): Record<string, s
   return headers;
 }
 
+async function throwApiError(response: Response): Promise<never> {
+  const defaultMessage = `API Error: ${response.statusText}`;
+  try {
+    const payload = await response.json();
+    const message =
+      payload?.error?.message ||
+      payload?.message ||
+      defaultMessage;
+    throw new Error(String(message));
+  } catch {
+    throw new Error(defaultMessage);
+  }
+}
+
 export const api = {
   get: async <T>(endpoint: string): Promise<T> => {
     const response = await fetch(`${API_BASE_URL}${endpoint}`, {
       headers: withAuthHeaders(),
     });
     if (!response.ok) {
-      throw new Error(`API Error: ${response.statusText}`);
+      await throwApiError(response);
     }
     return response.json();
   },
@@ -40,7 +54,7 @@ export const api = {
       body: JSON.stringify(data),
     });
     if (!response.ok) {
-      throw new Error(`API Error: ${response.statusText}`);
+      await throwApiError(response);
     }
     return response.json();
   },
@@ -55,7 +69,34 @@ export const api = {
       body: JSON.stringify(data),
     });
     if (!response.ok) {
-      throw new Error(`API Error: ${response.statusText}`);
+      await throwApiError(response);
+    }
+    return response.json();
+  },
+
+  patch: async <T>(endpoint: string, data: unknown): Promise<T> => {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        ...withAuthHeaders(),
+      },
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) {
+      await throwApiError(response);
+    }
+    return response.json();
+  },
+
+  postForm: async <T>(endpoint: string, formData: FormData): Promise<T> => {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      method: 'POST',
+      headers: withAuthHeaders(),
+      body: formData,
+    });
+    if (!response.ok) {
+      await throwApiError(response);
     }
     return response.json();
   },
@@ -66,8 +107,29 @@ export const api = {
       headers: withAuthHeaders(),
     });
     if (!response.ok) {
-      throw new Error(`API Error: ${response.statusText}`);
+      await throwApiError(response);
     }
     return response.json();
+  },
+
+  downloadFile: async (endpoint: string, fallbackFilename = 'download'): Promise<void> => {
+    const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+      headers: withAuthHeaders(),
+    });
+    if (!response.ok) {
+      await throwApiError(response);
+    }
+
+    const blob = await response.blob();
+    const contentDisposition = response.headers.get('content-disposition') || '';
+    const filenameMatch = contentDisposition.match(/filename="?([^"]+)"?/i);
+    const filename = filenameMatch?.[1] || fallbackFilename;
+
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = filename;
+    anchor.click();
+    URL.revokeObjectURL(url);
   },
 };

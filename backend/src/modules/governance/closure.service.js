@@ -107,4 +107,10 @@ export class ClosureService {
 
     return referenceDate.getTime() > activeAcademicYear.finalClosureDate.getTime();
   }
+
+  async isExportAllowedForAcademicYear(academicYearId, now = new Date()) {
+    const referenceDate = normalizeReferenceDate(now);
+    const commentWindow = await this.getCommentWindowForAcademicYearOrThrow(academicYearId);
+    return referenceDate.getTime() > commentWindow.finalClosureDate.getTime();
+  }
 }

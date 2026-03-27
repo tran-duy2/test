@@ -6,6 +6,7 @@ function applyReadModel(query) {
   // Populate common read-model fields used by services/controllers.
   return query
     .populate({ path: "categoryId", select: "name description" })
+    .populate({ path: "categoryIds", select: "name description" })
     .populate({ path: "authorId", select: "displayName role" })
     .populate({ path: "departmentId", select: "code name" });
 }
@@ -47,8 +48,10 @@ async function findAll({ page = 1, limit = 5, sort = { createdAt: -1 } } = {}) {
 
 async function findMostPopular({ academicYearId, page = 1, limit = 5 } = {}) {
   const skip = (page - 1) * limit;
-  const normalizedAcademicYearId = normalizeObjectId(academicYearId);
-  const matchQuery = { academicYearId: normalizedAcademicYearId };
+  const matchQuery = {};
+  if (academicYearId) {
+    matchQuery.academicYearId = normalizeObjectId(academicYearId);
+  }
 
   const [rankedItems, total] = await Promise.all([
     Idea.aggregate([
@@ -180,8 +183,118 @@ async function incrementViewCount(id) {
   return Idea.updateOne({ _id: id }, { $inc: { viewCount: 1 } });
 }
 
+async function incrementUniqueViewCount(id) {
+  return Idea.updateOne({ _id: id }, { $inc: { uniqueViewCount: 1 } });
+}
+
 async function deleteById(id) {
   return Idea.findByIdAndDelete(id);
+}
+
+async function existsByCategoryId(categoryId) {
+  return Boolean(await Idea.exists({ $or: [{ categoryId }, { categoryIds: categoryId }] }));
+}
+
+async function countByDepartment({ academicYearId = null } = {}) {
+  const matchStage = {};
+  if (academicYearId) {
+    matchStage.academicYearId = normalizeObjectId(academicYearId);
+  }
+
+  const pipeline = [];
+  if (Object.keys(matchStage).length > 0) {
+    pipeline.push({ $match: matchStage });
+  }
+  pipeline.push({
+    $group: {
+      _id: "$departmentId",
+      ideasCount: { $sum: 1 },
+    },
+  });
+
+  return Idea.aggregate(pipeline);
+}
+
+async function countByCategory({ academicYearId = null } = {}) {
+  const matchStage = {};
+  if (academicYearId) {
+    matchStage.academicYearId = normalizeObjectId(academicYearId);
+  }
+
+  const pipeline = [];
+  if (Object.keys(matchStage).length > 0) {
+    pipeline.push({ $match: matchStage });
+  }
+
+  pipeline.push(
+    {
+      $addFields: {
+        effectiveCategoryIds: {
+          $cond: [
+            { $gt: [{ $size: { $ifNull: ["$categoryIds", []] } }, 0] },
+            "$categoryIds",
+            [{ $ifNull: ["$categoryId", null] }],
+          ],
+        },
+      },
+    },
+    { $unwind: "$effectiveCategoryIds" },
+    { $match: { effectiveCategoryIds: { $ne: null } } },
+    {
+      $group: {
+        _id: "$effectiveCategoryIds",
+        ideasCount: { $sum: 1 },
+      },
+    }
+  );
+
+  return Idea.aggregate(pipeline);
+}
+
+async function countByAuthor({ academicYearId = null } = {}) {
+  const matchStage = {};
+  if (academicYearId) {
+    matchStage.academicYearId = normalizeObjectId(academicYearId);
+  }
+
+  const pipeline = [];
+  if (Object.keys(matchStage).length > 0) {
+    pipeline.push({ $match: matchStage });
+  }
+
+  pipeline.push({
+    $group: {
+      _id: "$authorId",
+      ideasCount: { $sum: 1 },
+    },
+  });
+
+  return Idea.aggregate(pipeline);
+}
+
+async function countByDay({ days = 14, academicYearId = null } = {}) {
+  const matchStage = {
+    createdAt: { $gte: new Date(Date.now() - days * 24 * 60 * 60 * 1000) },
+  };
+  if (academicYearId) {
+    matchStage.academicYearId = normalizeObjectId(academicYearId);
+  }
+
+  return Idea.aggregate([
+    { $match: matchStage },
+    {
+      $group: {
+        _id: {
+          $dateToString: {
+            format: "%Y-%m-%d",
+            date: "$createdAt",
+          },
+        },
+        ideasCount: { $sum: 1 },
+      },
+    },
+    { $sort: { _id: 1 } },
+  ]);
 }
 
 export const ideaRepo = {
@@ -194,6 +307,12 @@ export const ideaRepo = {
   findByAcademicYear,
   updateById,
   incrementViewCount,
+  incrementUniqueViewCount,
   deleteById,
+  existsByCategoryId,
+  countByDepartment,
+  countByCategory,
+  countByAuthor,
+  countByDay,
 };
 

@@ -21,9 +21,17 @@ async function findDetailById(id) {
   return applyReadModel(Idea.findById(id));
 }
 
-async function findAll({ page = 1, limit = 5, sort = { createdAt: -1 } } = {}) {
+async function findAll({
+  page = 1,
+  limit = 5,
+  sort = { createdAt: -1 },
+  categoryId,
+  departmentId,
+  fromDate,
+  toDate,
+} = {}) {
   const skip = (page - 1) * limit;
-  const query = {};
+  const query = buildIdeaQuery({ categoryId, departmentId, fromDate, toDate });
 
   const [items, total] = await Promise.all([
     applyReadModel(Idea.find(query)).sort(sort).skip(skip).limit(limit),
@@ -47,10 +55,45 @@ function normalizeObjectId(value) {
   return new mongoose.Types.ObjectId(String(value));
 }
 
-async function findMostPopular({ academicYearId, page = 1, limit = 5 } = {}) {
+function buildIdeaQuery({ categoryId, departmentId, fromDate, toDate } = {}) {
+  const query = {};
+
+  if (categoryId) {
+    const normalizedCategoryId = normalizeObjectId(categoryId);
+    query.$or = [{ categoryId: normalizedCategoryId }, { categoryIds: normalizedCategoryId }];
+  }
+
+  if (departmentId) {
+    query.departmentId = normalizeObjectId(departmentId);
+  }
+
+  if (fromDate || toDate) {
+    query.createdAt = {};
+    if (fromDate) {
+      query.createdAt.$gte = fromDate;
+    }
+    if (toDate) {
+      query.createdAt.$lte = toDate;
+    }
+  }
+
+  return query;
+}
+
+async function findMostPopular({
+  academicYearId,
+  page = 1,
+  limit = 5,
+  categoryId,
+  departmentId,
+  fromDate,
+  toDate,
+} = {}) {
   const skip = (page - 1) * limit;
-  const normalizedAcademicYearId = normalizeObjectId(academicYearId);
-  const matchQuery = { academicYearId: normalizedAcademicYearId };
+  const matchQuery = buildIdeaQuery({ categoryId, departmentId, fromDate, toDate });
+  if (academicYearId) {
+    matchQuery.academicYearId = normalizeObjectId(academicYearId);
+  }
 
   const [rankedItems, total] = await Promise.all([
     Idea.aggregate([
@@ -133,9 +176,16 @@ async function findMostPopular({ academicYearId, page = 1, limit = 5 } = {}) {
   };
 }
 
-async function findMostViewed({ page = 1, limit = 5 } = {}) {
+async function findMostViewed({
+  page = 1,
+  limit = 5,
+  categoryId,
+  departmentId,
+  fromDate,
+  toDate,
+} = {}) {
   const skip = (page - 1) * limit;
-  const query = {};
+  const query = buildIdeaQuery({ categoryId, departmentId, fromDate, toDate });
 
   const [items, total] = await Promise.all([
     applyReadModel(Idea.find(query))
@@ -162,6 +212,10 @@ async function incrementViewCount(id) {
   return Idea.updateOne({ _id: id }, { $inc: { viewCount: 1 } });
 }
 
+async function incrementUniqueViewCount(id) {
+  return Idea.updateOne({ _id: id }, { $inc: { uniqueViewCount: 1 } });
+}
+
 async function deleteById(id) {
   return Idea.findByIdAndDelete(id);
 }
@@ -175,5 +229,6 @@ export const ideaRepo = {
   findMostViewed,
   updateById,
   incrementViewCount,
+  incrementUniqueViewCount,
   deleteById,
 };

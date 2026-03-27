@@ -372,4 +372,44 @@ export class StaffService {
     const normalizedStatus = normalizeStatus(status, { required: true });
     return this.updateStaff(id, { status: normalizedStatus });
   }
+
+  async importStaff(items = []) {
+    if (!Array.isArray(items) || items.length === 0) {
+      throw AppError.badRequest("Danh sach staff import rong.", null, "VALIDATION_ERROR");
+    }
+
+    const results = {
+      created: 0,
+      skipped: 0,
+      errors: [],
+    };
+
+    for (const rawItem of items) {
+      try {
+        const email = normalizeEmail(rawItem?.email, { required: true });
+        const existing = await this.staffRepo.findByEmail(email, { includePassword: false });
+        if (existing) {
+          results.skipped += 1;
+          continue;
+        }
+
+        await this.createStaff({
+          email,
+          password: rawItem?.password || "Temp@123456",
+          displayName: rawItem?.displayName || email.split("@")[0],
+          role: rawItem?.role || "STAFF",
+          departmentId: rawItem?.departmentId ?? null,
+          status: rawItem?.status || "ACTIVE",
+        });
+        results.created += 1;
+      } catch (error) {
+        results.errors.push({
+          email: rawItem?.email ?? null,
+          message: error?.message || "Import failed",
+        });
+      }
+    }
+
+    return results;
+  }
 }

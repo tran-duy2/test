@@ -56,12 +56,14 @@ export class VoteService {
   }
 
   formatVoteState(ideaId, vote, summary = {}) {
+    const score = Number(summary.score ?? 0);
     return {
       ideaId: String(ideaId),
       myVote: vote?.type ?? null,
       upVotesCount: Number(summary.upCount ?? 0),
       downVotesCount: Number(summary.downCount ?? 0),
-      popularityScore: Number(summary.score ?? 0),
+      score,
+      popularityScore: score,
     };
   }
 

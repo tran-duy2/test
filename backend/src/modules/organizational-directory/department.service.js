@@ -1,6 +1,8 @@
 import mongoose from "mongoose";
 import { departmentRepo as defaultDepartmentRepo } from "./department.repo.js";
 import { staffRepo as defaultStaffRepo } from "./staff.repo.js";
+import { ideaRepo as defaultIdeaRepo } from "../ideas/idea.repo.fixed.js";
+import { categoryRepo as defaultCategoryRepo } from "../taxonomy/category.repo.js";
 import { AppError } from "../../shared/errors/app-error.js";
 
 const DEFAULT_PAGE = 1;
@@ -147,9 +149,16 @@ function toDuplicateCodeError(code) {
 }
 
 export class DepartmentService {
-  constructor({ departmentRepo = defaultDepartmentRepo, staffRepo = defaultStaffRepo } = {}) {
+  constructor({
+    departmentRepo = defaultDepartmentRepo,
+    staffRepo = defaultStaffRepo,
+    ideaRepo = defaultIdeaRepo,
+    categoryRepo = defaultCategoryRepo,
+  } = {}) {
     this.departmentRepo = departmentRepo;
     this.staffRepo = staffRepo;
+    this.ideaRepo = ideaRepo;
+    this.categoryRepo = categoryRepo;
   }
 
   async createDepartment(payload = {}) {
@@ -297,5 +306,100 @@ export class DepartmentService {
     if (!deletedDepartment) {
       throw new AppError("Khong the xoa department.", 500, "INTERNAL_ERROR");
     }
+  }
+
+  async getIdeaStatistics(query = {}) {
+    const rows = await this.ideaRepo.countByDepartment({ academicYearId: query.academicYearId });
+    const departments = await this.departmentRepo.findAll({
+      page: 1,
+      limit: MAX_LIMIT,
+      sort: { name: 1 },
+    });
+
+    const countByDepartmentId = new Map(
+      rows.map((row) => [String(row?._id ?? ""), Number(row?.ideasCount ?? 0)])
+    );
+
+    return departments.items.map((department) => ({
+      departmentId: String(department.id ?? department._id),
+      departmentCode: department.code,
+      departmentName: department.name,
+      ideasCount: countByDepartmentId.get(String(department.id ?? department._id)) ?? 0,
+    }));
+  }
+
+  async getCategoryIdeaStatistics(query = {}) {
+    const rows = await this.ideaRepo.countByCategory({ academicYearId: query.academicYearId });
+    const categories = await this.categoryRepo.findAll({
+      page: 1,
+      limit: MAX_LIMIT,
+      sort: { name: 1 },
+    });
+
+    const countByCategoryId = new Map(rows.map((row) => [String(row?._id ?? ""), Number(row?.ideasCount ?? 0)]));
+
+    return categories.items.map((category) => ({
+      categoryId: String(category.id ?? category._id),
+      categoryName: category.name,
+      ideasCount: countByCategoryId.get(String(category.id ?? category._id)) ?? 0,
+    }));
+  }
+
+  async getTopIdeas(query = {}) {
+    const limit = Math.min(parsePositiveInteger(query.limit, 5), 20);
+    const popular = await this.ideaRepo.findMostPopular({
+      academicYearId: query.academicYearId,
+      page: 1,
+      limit,
+    });
+
+    return popular.items.map((idea) => ({
+      id: String(idea.id ?? idea._id),
+      title: idea.title,
+      score: Number(idea.score ?? 0),
+      upVotesCount: Number(idea.upCount ?? 0),
+      downVotesCount: Number(idea.downCount ?? 0),
+      viewCount: Number(idea.viewCount ?? 0),
+      authorName: idea.authorId?.displayName ?? null,
+      departmentName: idea.departmentId?.name ?? null,
+      createdAt: idea.createdAt ?? null,
+    }));
+  }
+
+  async getActivityChart(query = {}) {
+    const days = Math.min(parsePositiveInteger(query.days, 14), 90);
+    const rows = await this.ideaRepo.countByDay({ days, academicYearId: query.academicYearId });
+
+    const countByDate = new Map(rows.map((row) => [String(row?._id ?? ""), Number(row?.ideasCount ?? 0)]));
+    const points = [];
+    for (let index = days - 1; index >= 0; index -= 1) {
+      const date = new Date(Date.now() - index * 24 * 60 * 60 * 1000);
+      const dateKey = date.toISOString().slice(0, 10);
+      points.push({
+        date: dateKey,
+        ideasCount: countByDate.get(dateKey) ?? 0,
+      });
+    }
+    return points;
+  }
+
+  async getUserContributions(query = {}) {
+    const limit = Math.min(parsePositiveInteger(query.limit, 10), 50);
+    const rows = await this.ideaRepo.countByAuthor({ academicYearId: query.academicYearId });
+    const sorted = rows
+      .map((row) => ({ authorId: String(row?._id ?? ""), ideasCount: Number(row?.ideasCount ?? 0) }))
+      .filter((item) => mongoose.isValidObjectId(item.authorId))
+      .sort((a, b) => b.ideasCount - a.ideasCount)
+      .slice(0, limit);
+
+    const users = await Promise.all(sorted.map((item) => this.staffRepo.findById(item.authorId)));
+    return sorted.map((item, idx) => ({
+      userId: item.authorId,
+      displayName: users[idx]?.displayName ?? users[idx]?.email ?? "Unknown",
+      email: users[idx]?.email ?? null,
+      role: users[idx]?.role ?? null,
+      departmentName: users[idx]?.departmentId?.name ?? null,
+      ideasCount: item.ideasCount,
+    }));
   }
 }

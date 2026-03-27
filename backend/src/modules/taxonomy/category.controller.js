@@ -3,6 +3,8 @@ export class CategoryController {
         this.categoryService = categoryService;
         this.create = this.create.bind(this);
         this.list = this.list.bind(this);
+        this.update = this.update.bind(this);
+        this.remove = this.remove.bind(this);
     }
 
     async create(req, res, next) {
@@ -37,6 +39,25 @@ export class CategoryController {
                     totalPages: result.totalPages,
                 },
             });
+        } catch (err) {
+            return next(err);
+        }
+    }
+
+    async remove(req, res, next) {
+        try {
+            await this.categoryService.remove(req.params.id);
+            return res.status(204).send();
+        } catch (err) {
+            return next(err);
+        }
+    }
+
+    async update(req, res, next) {
+        try {
+            const { name, description } = req.body || {};
+            const category = await this.categoryService.update(req.params.id, { name, description });
+            return res.status(200).json({ data: category });
         } catch (err) {
             return next(err);
         }

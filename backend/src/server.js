@@ -19,6 +19,10 @@ const app = createApp({
       ideaController: container.controllers.ideaController,
       termsConsentController: container.controllers.termsConsentController,
       termsConsentService: container.services.termsConsentService,
+      exportController: container.controllers.exportController,
+      notificationController: container.controllers.notificationController,
+      systemConfigController: container.controllers.systemConfigController,
+      reportController: container.controllers.reportController,
     });
   },
 });

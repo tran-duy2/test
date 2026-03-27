@@ -1,353 +1,498 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import SubmitIdea from './SubmitIdea'
+import { api } from '../services/api'
+import { clearAuthSession, getAuthUser } from '../utils/auth'
+import ThemeToggle from '../components/ThemeToggle'
+
+type IdeaItem = {
+  id: string
+  title: string
+  description: string
+  category?: { name?: string } | null
+  categories?: Array<{ id?: string; name?: string }> | null
+  createdAt?: string
+  viewCount?: number
+  uniqueViewCount?: number
+  popularityScore?: number
+  score?: number
+  upVotesCount?: number
+  downVotesCount?: number
+  author?: { displayName?: string } | null
+}
+
+type LatestCommentItem = {
+  id: string
+  content: string
+  createdAt?: string
+  idea?: { id?: string; title?: string } | null
+  author?: { displayName?: string } | null
+}
+
+type ApiListResponse<T> = {
+  data: T[]
+  meta?: { page?: number; totalPages?: number; total?: number; limit?: number }
+}
+type FeedFiltersResponse = {
+  data?: {
+    categories?: Array<{ id: string; name: string }>
+    departments?: Array<{ id: string; code?: string; name: string }>
+  }
+}
+type NotificationItem = {
+  id: string
+  type?: string
+  title: string
+  message: string
+  link?: string | null
+  isRead: boolean
+  createdAt?: string
+}
+
+const TYPE_BADGE_CLASS: Record<string, string> = {
+  IDEA_SUBMITTED: 'bg-blue-100 text-blue-700',
+  IDEA_COMMENTED: 'bg-emerald-100 text-emerald-700',
+  SYSTEM_EVENT: 'bg-amber-100 text-amber-700',
+}
+
+type FeedTab = 'popular' | 'viewed' | 'latest' | 'comments'
 
 const IdeaFeed = () => {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const parseInitialTab = (): FeedTab => {
+    const tabValue = searchParams.get('tab')
+    if (tabValue === 'popular' || tabValue === 'viewed' || tabValue === 'latest' || tabValue === 'comments') {
+      return tabValue
+    }
+    return 'popular'
+  }
+  const parseInitialPage = () => {
+    const raw = Number(searchParams.get('page') || '1')
+    return Number.isInteger(raw) && raw > 0 ? raw : 1
+  }
+
+  const getCategoryText = (idea: IdeaItem) => {
+    const names = Array.isArray(idea.categories) ? idea.categories.map((c) => c?.name).filter(Boolean) : []
+    if (names.length > 0) return names.join(', ')
+    return idea.category?.name || 'Uncategorized'
+  }
+
   const [showSubmitModal, setShowSubmitModal] = useState(false)
+  const [tab, setTab] = useState<FeedTab>(parseInitialTab)
+  const [page, setPage] = useState(parseInitialPage)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [ideas, setIdeas] = useState<IdeaItem[]>([])
+  const [comments, setComments] = useState<LatestCommentItem[]>([])
+  const [totalPages, setTotalPages] = useState(1)
+  const [unreadCount, setUnreadCount] = useState(0)
+  const [notifications, setNotifications] = useState<NotificationItem[]>([])
+  const [showNotifications, setShowNotifications] = useState(false)
+  const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([])
+  const [departments, setDepartments] = useState<Array<{ id: string; code?: string; name: string }>>([])
+  const [selectedCategoryId, setSelectedCategoryId] = useState(searchParams.get('categoryId') || '')
+  const [selectedDepartmentId, setSelectedDepartmentId] = useState(searchParams.get('departmentId') || '')
+  const [fromDate, setFromDate] = useState(searchParams.get('fromDate') || '')
+  const [toDate, setToDate] = useState(searchParams.get('toDate') || '')
   const navigate = useNavigate()
+  const authUser = getAuthUser()
+  const canViewAnalytics = authUser?.role === 'ADMIN' || authUser?.role === 'QA_MANAGER'
+  const canViewExport = authUser?.role === 'QA_MANAGER'
+  const canViewCategories = authUser?.role === 'QA_MANAGER'
+  const canDeleteIdeas = authUser?.role === 'ADMIN' || authUser?.role === 'QA_MANAGER'
+
+  const loadFeed = async (targetTab: FeedTab, targetPage: number) => {
+    setLoading(true)
+    setError(null)
+    try {
+      if (targetTab === 'comments') {
+        const res = await api.get<ApiListResponse<LatestCommentItem>>('/api/ideas/comments/latest?limit=5')
+        setComments(Array.isArray(res?.data) ? res.data : [])
+        setIdeas([])
+        setTotalPages(1)
+      } else {
+        const params = new URLSearchParams()
+        params.set('page', String(targetPage))
+        params.set('limit', '5')
+        if (selectedCategoryId) params.set('categoryId', selectedCategoryId)
+        if (selectedDepartmentId) params.set('departmentId', selectedDepartmentId)
+        if (fromDate) params.set('fromDate', fromDate)
+        if (toDate) params.set('toDate', toDate)
+        const endpoint =
+          targetTab === 'popular'
+            ? '/api/ideas/most-popular'
+            : targetTab === 'viewed'
+              ? '/api/ideas/most-viewed'
+              : '/api/ideas/latest'
+        const res = await api.get<ApiListResponse<IdeaItem>>(`${endpoint}?${params.toString()}`)
+        setIdeas(Array.isArray(res?.data) ? res.data : [])
+        setComments([])
+        setTotalPages(Math.max(1, Number(res?.meta?.totalPages ?? 1)))
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load feed')
+      setIdeas([])
+      setComments([])
+      setTotalPages(1)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const loadFilterOptions = async () => {
+    try {
+      const res = await api.get<FeedFiltersResponse>('/api/ideas/filters')
+      setCategories(Array.isArray(res?.data?.categories) ? res.data.categories : [])
+      setDepartments(Array.isArray(res?.data?.departments) ? res.data.departments : [])
+    } catch {
+      setCategories([])
+      setDepartments([])
+    }
+  }
+
+  const loadNotifications = async () => {
+    try {
+      const [countRes, listRes] = await Promise.all([
+        api.get<{ data: { unreadCount: number } }>('/api/notifications/unread-count'),
+        api.get<ApiListResponse<NotificationItem>>('/api/notifications?limit=8'),
+      ])
+      setUnreadCount(Number(countRes?.data?.unreadCount ?? 0))
+      setNotifications(Array.isArray(listRes?.data) ? listRes.data : [])
+    } catch {
+      setUnreadCount(0)
+      setNotifications([])
+    }
+  }
+
+  useEffect(() => {
+    void loadFeed(tab, page)
+  }, [tab, page, selectedCategoryId, selectedDepartmentId, fromDate, toDate])
+
+  useEffect(() => {
+    const params = new URLSearchParams()
+    params.set('tab', tab)
+    params.set('page', String(page))
+    if (selectedCategoryId) params.set('categoryId', selectedCategoryId)
+    if (selectedDepartmentId) params.set('departmentId', selectedDepartmentId)
+    if (fromDate) params.set('fromDate', fromDate)
+    if (toDate) params.set('toDate', toDate)
+    setSearchParams(params, { replace: true })
+  }, [tab, page, selectedCategoryId, selectedDepartmentId, fromDate, toDate, setSearchParams])
+
+  useEffect(() => {
+    void loadNotifications()
+    void loadFilterOptions()
+  }, [])
+
+  const changeTab = (nextTab: FeedTab) => {
+    setTab(nextTab)
+    setPage(1)
+  }
+
+  const voteIdea = (ideaId: string, type: 'UP' | 'DOWN') => {
+    void (async () => {
+      try {
+        await api.post(`/api/ideas/${ideaId}/votes`, { type })
+        await loadFeed(tab, page)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to vote')
+      }
+    })()
+  }
+
+  const editIdea = (idea: IdeaItem) => {
+    void (async () => {
+      const nextTitle = window.prompt('New title', idea.title)
+      if (!nextTitle || !nextTitle.trim()) return
+      const nextDescription = window.prompt('New description', idea.description)
+      if (!nextDescription || !nextDescription.trim()) return
+      try {
+        await api.put(`/api/ideas/${idea.id}`, {
+          title: nextTitle.trim(),
+          description: nextDescription.trim(),
+        })
+        await loadFeed(tab, page)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to update idea')
+      }
+    })()
+  }
+
+  const deleteIdea = (idea: IdeaItem) => {
+    if (!window.confirm('Delete this idea?')) return
+    void (async () => {
+      try {
+        await api.delete(`/api/ideas/${idea.id}`)
+        await loadFeed(tab, page)
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to delete idea')
+      }
+    })()
+  }
+
+  const openNotification = (item: NotificationItem) => {
+    void (async () => {
+      try {
+        if (!item.isRead) {
+          await api.patch(`/api/notifications/${item.id}/read`, {})
+        }
+      } catch {
+        // no-op
+      } finally {
+        await loadNotifications()
+        if (item.link) navigate(item.link)
+      }
+    })()
+  }
+
+  const markAllNotificationsRead = () => {
+    void (async () => {
+      try {
+        await api.patch('/api/notifications/read-all', {})
+        await loadNotifications()
+      } catch {
+        // no-op
+      }
+    })()
+  }
+
   return (
-    <div className="font-display bg-background-light dark:bg-background-dark text-[#111318] dark:text-white">
-      <div className="relative flex h-screen w-full overflow-hidden">
-        {/* SideNavBar */}
-        <div className="w-64 flex-none hidden md:flex flex-col justify-between border-r border-[#dbdfe6] dark:border-gray-800 bg-white dark:bg-[#1a202c] p-4 h-full">
-          <div className="flex flex-col gap-6">
-            {/* Branding */}
-            <div className="flex gap-3 items-center px-2">
-              <div className="bg-primary flex items-center justify-center rounded-lg size-10 text-white">
-                <span className="material-symbols-outlined text-[28px]">school</span>
-              </div>
-              <div className="flex flex-col">
-                <h1 className="text-[#111318] dark:text-white text-lg font-bold leading-none">
-                  UniIdeas
-                </h1>
-                <p className="text-[#616f89] dark:text-gray-400 text-xs font-normal leading-normal">
-                  Staff Portal
-                </p>
-              </div>
-            </div>
-
-            {/* Navigation */}
-            <div className="flex flex-col gap-2">
-              <a className="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary/10 text-primary dark:bg-primary/20 dark:text-blue-300" href="#">
-                <span className="material-symbols-outlined" data-weight="fill">
-                  home
-                </span>
-                <p className="text-sm font-medium leading-normal">Home Feed</p>
-              </a>
-              <a className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[#616f89] dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" href="#">
-                <span className="material-symbols-outlined">lightbulb</span>
-                <p className="text-sm font-medium leading-normal">My Ideas</p>
-              </a>
-              <a className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[#616f89] dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" href="#">
-                <span className="material-symbols-outlined">bookmark</span>
-                <p className="text-sm font-medium leading-normal">Saved Ideas</p>
-              </a>
-              <a className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[#616f89] dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" href="#">
-                <span className="material-symbols-outlined">bar_chart</span>
-                <p className="text-sm font-medium leading-normal">Analytics</p>
-              </a>
-              <div className="h-px bg-gray-200 dark:bg-gray-700 my-2 mx-3" />
-              <a className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[#616f89] dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" href="#">
-                <span className="material-symbols-outlined">policy</span>
-                <p className="text-sm font-medium leading-normal">Guidelines</p>
-              </a>
-            </div>
-          </div>
-
-          {/* Profile & Settings */}
+    <div className="font-display bg-background-light dark:bg-[#0b1220] text-[#111318] dark:text-white">
+      <div className="relative flex min-h-screen w-full overflow-hidden">
+        <div className="w-64 flex-none hidden md:flex flex-col justify-between border-r border-[#dbdfe6] dark:border-gray-800 bg-white dark:bg-[#1a202c] p-4">
           <div className="flex flex-col gap-2">
-            <a className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-[#616f89] dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors" href="#">
-              <span className="material-symbols-outlined">settings</span>
-              <p className="text-sm font-medium leading-normal">Settings</p>
-            </a>
-            <div className="flex items-center gap-3 px-3 py-3 rounded-lg border border-[#dbdfe6] dark:border-gray-700 bg-gray-50 dark:bg-gray-800 mt-2">
-              <div
-                className="bg-center bg-no-repeat bg-cover rounded-full size-10 border border-gray-200"
-                style={{
-                  backgroundImage:
-                    'url("https://lh3.googleusercontent.com/aida-public/AB6AXuBDyHvEBJA1H8CnwXIo8XusROUFTNslIBtRwVijNXeUALdI7yJVtjzI51lNd0NzyKY8W9ORtURNneb1bszIFfUArHcKI03sygmGOCLoGurWWPEqVgTEgKuyUCgkCYoAOprb1hikKRTDSrcSAtmCN4igrXNQF6aU5q0Uye7O_Q5n5ocRC1f9NuOYNy5Mm-vyWK9BeyMcFYLsVIvB7SiNqqvf76OxI2gDQFTe-ltQK9zHg5A-WrcK0eoFxe_BuNEYWlZNgavnlGKcqbfY")',
-                }}
-              />
-              <div className="flex flex-col overflow-hidden">
-                <p className="text-[#111318] dark:text-white text-sm font-medium leading-tight truncate">
-                  Prof. Smith
-                </p>
-                <p className="text-[#616f89] dark:text-gray-400 text-xs font-normal leading-normal truncate">
-                  Engineering Dept.
-                </p>
-              </div>
-            </div>
+            <button className="text-left rounded-lg bg-primary/10 px-3 py-2 text-primary" onClick={() => navigate('/feed')}>Home Feed</button>
+            <button className="text-left rounded-lg px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800" onClick={() => navigate('/submit')}>Submit Idea</button>
+            <button className="text-left rounded-lg px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800" onClick={() => navigate('/profile')}>My Profile</button>
+            {canViewCategories ? <button className="text-left rounded-lg px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800" onClick={() => navigate('/categories')}>Categories</button> : null}
+            {canViewAnalytics ? <button className="text-left rounded-lg px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800" onClick={() => navigate('/analytics')}>Analytics</button> : null}
+            {canViewExport ? <button className="text-left rounded-lg px-3 py-2 hover:bg-gray-100 dark:hover:bg-gray-800" onClick={() => navigate('/reports/export')}>Exports</button> : null}
           </div>
+          <button
+            className="rounded-lg border px-3 py-2 text-sm"
+            onClick={() => {
+              clearAuthSession()
+              navigate('/login')
+            }}
+          >
+            Logout
+          </button>
         </div>
 
-        {/* Main Content Scroll Area */}
-        <div className="flex-1 h-full overflow-y-auto bg-background-light dark:bg-background-dark scroll-smooth">
-          <div className="flex justify-center p-4 md:p-10 w-full">
-            <div className="flex flex-col max-w-[960px] w-full gap-8">
-              {/* Page Heading & Actions */}
-              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-                <div className="flex flex-col gap-1">
-                  <h2 className="text-[#111318] dark:text-white text-3xl font-bold leading-tight">
-                    Idea Feed
-                  </h2>
-                  <p className="text-[#616f89] dark:text-gray-400 text-sm font-normal">
-                    Browse and vote on improvement ideas from staff and students.
-                  </p>
-                </div>
+        <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-5xl p-4 md:p-8">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div>
+                <h2 className="text-2xl font-bold">Idea Feed</h2>
+                <p className="text-sm text-[#616f89] dark:text-gray-400">Most Popular, Most Viewed, Latest Ideas, and Latest Comments.</p>
+              </div>
+              <div className="relative flex w-full flex-wrap items-center justify-end gap-2 md:w-auto">
+                <ThemeToggle />
                 <button
-                  className="flex shrink-0 items-center justify-center rounded-lg h-10 px-5 bg-primary hover:bg-primary-hover text-white text-sm font-bold shadow-sm transition-colors gap-2"
-                  type="button"
-                  onClick={() => setShowSubmitModal(true)}
+                  className="relative rounded-lg border bg-white px-3 py-2 text-sm dark:border-gray-700 dark:bg-[#111827]"
+                  onClick={() => setShowNotifications((prev) => !prev)}
                 >
-                  <span className="material-symbols-outlined text-[20px]">add</span>
-                  <span>Submit New Idea</span>
+                  🔔
+                  {unreadCount > 0 ? (
+                    <span className="absolute -right-1 -top-1 rounded-full bg-red-500 px-1.5 text-[10px] text-white">
+                      {unreadCount}
+                    </span>
+                  ) : null}
                 </button>
-              </div>
-
-              {/* Search & Filter Bar */}
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-                <div className="col-span-1 md:col-span-8 relative">
-                  <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
-                    search
-                  </span>
-                  <input
-                    className="w-full h-12 rounded-lg pl-12 pr-4 bg-white dark:bg-[#1a202c] border border-[#dbdfe6] dark:border-gray-700 text-[#111318] dark:text-white placeholder:text-[#616f89] focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
-                    placeholder="Search ideas by keyword..."
-                  />
-                </div>
-                <div className="col-span-1 md:col-span-4 relative">
-                  <span className="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
-                    filter_list
-                  </span>
-                  <select
-                    className="w-full h-12 rounded-lg pl-12 pr-10 bg-white dark:bg-[#1a202c] border border-[#dbdfe6] dark:border-gray-700 text-[#111318] dark:text-white appearance-none cursor-pointer focus:ring-2 focus:ring-primary focus:border-transparent outline-none transition-all"
-                    defaultValue=""
-                  >
-                    <option disabled value="">
-                      Filter by Category
-                    </option>
-                    <option value="facilities">Facilities</option>
-                    <option value="academic">Academic</option>
-                    <option value="student-life">Student Life</option>
-                    <option value="technology">Technology</option>
-                  </select>
-                  <span className="material-symbols-outlined absolute right-4 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none">
-                    expand_more
-                  </span>
-                </div>
-              </div>
-
-              {/* Tabs */}
-              <div className="border-b border-[#dbdfe6] dark:border-gray-700">
-                <div className="flex gap-8">
-                  <button className="relative pb-4 px-1 text-primary dark:text-blue-400 text-sm font-bold transition-colors">
-                    Most Popular
-                    <div className="absolute bottom-0 left-0 h-[3px] w-full rounded-t-full bg-primary" />
-                  </button>
-                  <button className="relative pb-4 px-1 text-[#616f89] dark:text-gray-400 hover:text-[#111318] dark:hover:text-gray-200 text-sm font-bold transition-colors">
-                    Most Viewed
-                  </button>
-                  <button className="relative pb-4 px-1 text-[#616f89] dark:text-gray-400 hover:text-[#111318] dark:hover:text-gray-200 text-sm font-bold transition-colors">
-                    Latest
-                  </button>
-                  <button className="relative pb-4 px-1 text-[#616f89] dark:text-gray-400 hover:text-[#111318] dark:hover:text-gray-200 text-sm font-bold transition-colors">
-                    Latest Comments
-                  </button>
-                </div>
-              </div>
-
-              {/* Idea Cards Feed */}
-              <div className="flex flex-col gap-5">
-                {/* Card 1 */}
-                <div className="flex flex-col md:flex-row bg-white dark:bg-[#1a202c] rounded-xl shadow-sm border border-[#dbdfe6]/50 dark:border-gray-700 overflow-hidden hover:shadow-md transition-shadow">
-                  <div
-                    className="w-full md:w-48 h-48 md:h-auto bg-cover bg-center shrink-0"
-                    style={{
-                      backgroundImage:
-                        "url('https://lh3.googleusercontent.com/aida-public/AB6AXuAxilOeVHtv54zYKLz3vdVLmyBqC5LuvpWCgatrQUgpFrBJOC3OhfEBR-dmJeO-NsiL2l7vlTF-zZ0Aztb-llyz5i8LRUrIongPBFB2rToqVHpTJMo4v3K89illvStpVDjkI1Y4qnf3gotsaRGRt2b_MmQaGqL-Im6nedIDgVyONQsuMaOy1bgoT1d0MDWt5T-C6ZuxzRqVesOwAGc-JwHxUBCkjMyceqcajRwFhbemKliX1DZKAtDULIMV_hq0M-gZ7Gya7DnYPjJ6')",
-                    }}
-                  />
-                  <div className="flex flex-1 flex-col p-5 md:p-6 justify-between gap-4">
-                    <div>
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 text-xs font-bold px-2.5 py-1 rounded-md uppercase tracking-wide">
-                          Student Services
-                        </span>
-                        <div className="flex items-center gap-1 text-[#616f89] dark:text-gray-500 text-xs font-medium">
-                          <span className="material-symbols-outlined text-[16px]">visibility</span>
-                          <span>1.2k views</span>
-                        </div>
-                      </div>
-                      <h3 className="text-[#111318] dark:text-white text-lg md:text-xl font-bold leading-tight mb-2 hover:text-primary cursor-pointer transition-colors">
-                        Extend Library Hours during Finals
-                      </h3>
-                      <p className="text-[#616f89] dark:text-gray-400 text-sm leading-relaxed line-clamp-2">
-                        Proposal to keep the main library open 24/7 during exam weeks to support
-                        student study schedules. Currently, closing at midnight causes overcrowding
-                        in dorm study rooms.
-                      </p>
+                <button className="rounded-lg bg-primary px-4 py-2 text-white" onClick={() => setShowSubmitModal(true)}>
+                  Submit New Idea
+                </button>
+                {showNotifications ? (
+                  <div className="absolute right-0 top-11 z-20 w-[92vw] max-w-80 rounded-lg border bg-white p-2 shadow-xl dark:border-gray-700 dark:bg-[#111827]">
+                    <div className="mb-2 flex items-center justify-between px-2">
+                      <span className="text-xs font-semibold text-[#6b7280]">Notifications</span>
+                      <button className="text-xs text-primary" onClick={markAllNotificationsRead}>Mark all read</button>
                     </div>
-                    <div className="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-4 mt-1">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="size-6 rounded-full bg-cover bg-center"
-                          style={{
-                            backgroundImage:
-                              "url('https://lh3.googleusercontent.com/aida-public/AB6AXuApBPqSEzQHOLD9t6oIcoATLTyOrdmdCBnb5lQAVkfCVDytY14K0wqDsjwS53exQOGKRw8ma6J3AoWgqn7VkFwNK3NsgqzB1FivrM6W3KgYLfOcpD7hd2qtvD7rDQRd1eUXqVLLcDw5t-LK7375VXNhiZyA02Fkd7IoKzB6SHTHTshwbEDmZiwiGzFQt5s-1yDrKVlapc0jBgaW3xqfCrkbMt9voaDn9PmDboTL_4OECcj8q07OxSKXYEc6sE5sOCxJLnhXlrJEUV0o')",
-                          }}
-                        />
-                        <p className="text-xs text-[#616f89] dark:text-gray-400">
-                          Posted by{' '}
-                          <span className="font-semibold text-[#111318] dark:text-gray-200">
-                            Sarah Chen
-                          </span>{' '}
-                          • 2 days ago
-                        </p>
-                      </div>
+                    <div className="max-h-72 overflow-y-auto">
+                      {notifications.length === 0 ? (
+                        <div className="px-2 py-3 text-xs text-[#6b7280]">No notifications.</div>
+                      ) : notifications.map((item) => (
+                        <button
+                          key={item.id}
+                          className={`w-full rounded px-2 py-2 text-left text-xs hover:bg-[#f8fafc] ${item.isRead ? 'text-[#6b7280]' : 'bg-[#eff6ff] text-[#1d4ed8]'}`}
+                          onClick={() => openNotification(item)}
+                        >
+                          <div className={`mb-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${TYPE_BADGE_CLASS[item.type || ''] || 'bg-gray-100 text-gray-700'}`}>
+                            {item.type || 'NOTIFICATION'}
+                          </div>
+                          <div className="font-semibold">{item.title}</div>
+                          <div>{item.message}</div>
+                        </button>
+                      ))}
                     </div>
-                  </div>
-                  <div className="flex flex-row md:flex-col items-center justify-between md:justify-center p-4 md:w-24 bg-gray-50 dark:bg-gray-800/50 border-t md:border-t-0 md:border-l border-[#dbdfe6]/50 dark:border-gray-700 gap-2">
-                    <button className="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 text-[#616f89] dark:text-gray-400 transition-colors group">
-                      <span className="material-symbols-outlined text-[24px] group-hover:text-primary">
-                        expand_less
-                      </span>
-                    </button>
-                    <span className="text-lg font-bold text-[#111318] dark:text-white">452</span>
-                    <button className="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 text-[#616f89] dark:text-gray-400 transition-colors group">
-                      <span className="material-symbols-outlined text-[24px] group-hover:text-red-500">
-                        expand_more
-                      </span>
+                    <button
+                      className="mt-2 w-full rounded border px-2 py-1 text-xs text-primary"
+                      onClick={() => {
+                        setShowNotifications(false)
+                        navigate('/notifications')
+                      }}
+                    >
+                      View all notifications
                     </button>
                   </div>
-                </div>
-
-                {/* Card 2 */}
-                <div className="flex flex-col md:flex-row bg-white dark:bg-[#1a202c] rounded-xl shadow-sm border border-[#dbdfe6]/50 dark:border-gray-700 overflow-hidden hover:shadow-md transition-shadow">
-                  <div
-                    className="w-full md:w-48 h-48 md:h-auto bg-cover bg-center shrink-0"
-                    style={{
-                      backgroundImage:
-                        "url('https://lh3.googleusercontent.com/aida-public/AB6AXuDJdZOuJVdR3IFQjh1ZcsPEE07mWztLoECcFGDy0RN8CNXN_rDnBbniruuQ1giuBEBHKypXrvMwP74ZgR_GVkR7iUEmsnCa5ncWeRRq6JLnSNifOcu_G6WVtm9afez0bLQjD8kkZqOCdiRzY45wOAgIIIyXNZl9Nj8tpKUuqM81pRG5nn7X7vqeJFFoXHeB2sVZ2I-P2Y0z29YSls0aLw-MiqfgsXu8yjlDHCFEeONMAHtuHBuFFBRXZ5JV3EAoF025Oi8Fpx0vDcz4')",
-                    }}
-                  />
-                  <div className="flex flex-1 flex-col p-5 md:p-6 justify-between gap-4">
-                    <div>
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300 text-xs font-bold px-2.5 py-1 rounded-md uppercase tracking-wide">
-                          Sustainability
-                        </span>
-                        <div className="flex items-center gap-1 text-[#616f89] dark:text-gray-500 text-xs font-medium">
-                          <span className="material-symbols-outlined text-[16px]">visibility</span>
-                          <span>856 views</span>
-                        </div>
-                      </div>
-                      <h3 className="text-[#111318] dark:text-white text-lg md:text-xl font-bold leading-tight mb-2 hover:text-primary cursor-pointer transition-colors">
-                        Implement Solar Panels on Science Wing
-                      </h3>
-                      <p className="text-[#616f89] dark:text-gray-400 text-sm leading-relaxed line-clamp-2">
-                        The Science Wing roof has optimal south-facing exposure. Installing solar
-                        panels could offset 30% of the building&apos;s energy consumption and serve
-                        as a live lab for students.
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-4 mt-1">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="size-6 rounded-full bg-cover bg-center"
-                          style={{
-                            backgroundImage:
-                              "url('https://lh3.googleusercontent.com/aida-public/AB6AXuATwxiju-43kuHk4nU6cd6RfKooZ4detHOv44q3bSAm-sllSWqffBQ4icP1pIkLsVGVUCSteRbM5lNsI0hdhLijZKa60JXP-fdP5dLflPYKZNZWiTX_dweom8twTj4iMwdhCXZNaikhi_WMF_StqtK8Of9otuHkFzSc2kmpmlnvBofFzT-vHjIq6t4N-na00f_jeju5QuH-FkCE6tfPpPWsuvydXGZg4PYWjB610VcJfxTK6B68Kg0x64oPJjz0ZRardZlwYldkBdFc')",
-                          }}
-                        />
-                        <p className="text-xs text-[#616f89] dark:text-gray-400">
-                          Posted by{' '}
-                          <span className="font-semibold text-[#111318] dark:text-gray-200">
-                            Dr. James Wilson
-                          </span>{' '}
-                          • 5 days ago
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex flex-row md:flex-col items-center justify-between md:justify-center p-4 md:w-24 bg-gray-50 dark:bg-gray-800/50 border-t md:border-t-0 md:border-l border-[#dbdfe6]/50 dark:border-gray-700 gap-2">
-                    <button className="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 text-[#616f89] dark:text-gray-400 transition-colors group">
-                      <span className="material-symbols-outlined text-[24px] group-hover:text-primary">
-                        expand_less
-                      </span>
-                    </button>
-                    <span className="text-lg font-bold text-[#111318] dark:text-white">312</span>
-                    <button className="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 text-[#616f89] dark:text-gray-400 transition-colors group">
-                      <span className="material-symbols-outlined text-[24px] group-hover:text-red-500">
-                        expand_more
-                      </span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Card 3 */}
-                <div className="flex flex-col md:flex-row bg-white dark:bg-[#1a202c] rounded-xl shadow-sm border border-[#dbdfe6]/50 dark:border-gray-700 overflow-hidden hover:shadow-md transition-shadow">
-                  <div
-                    className="w-full md:w-48 h-48 md:h-auto bg-cover bg-center shrink-0"
-                    style={{
-                      backgroundImage:
-                        "url('https://lh3.googleusercontent.com/aida-public/AB6AXuDNfDMU6bYygxIllGhxOliSe52M3wTMvlqRuo1NAdfu4c5EpgTmKXarOuOR6i2NlkOuX89YzMok-pZamUzpQQTxtRffTwy7tNwT5obj_tSql4zb-_DO7WDdQACehGKWa4PeZ7Pq62VBH5hdkDTWkauayLQ1pztcToSuCcIWlBn1wvcZajO6oqJqbbm1K_DkNnLTkozA-J4ynwGiZKW1x-79V0U1w4mbMm1qobUMGBtIDRhe-HUKqoFQuR14Q2HTticaonMaRuQPIfSC')",
-                    }}
-                  />
-                  <div className="flex flex-1 flex-col p-5 md:p-6 justify-between gap-4">
-                    <div>
-                      <div className="flex justify-between items-start mb-2">
-                        <span className="bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-300 text-xs font-bold px-2.5 py-1 rounded-md uppercase tracking-wide">
-                          Facilities
-                        </span>
-                        <div className="flex items-center gap-1 text-[#616f89] dark:text-gray-500 text-xs font-medium">
-                          <span className="material-symbols-outlined text-[16px]">visibility</span>
-                          <span>420 views</span>
-                        </div>
-                      </div>
-                      <h3 className="text-[#111318] dark:text-white text-lg md:text-xl font-bold leading-tight mb-2 hover:text-primary cursor-pointer transition-colors">
-                        Revise Cafeteria Coffee Vendor
-                      </h3>
-                      <p className="text-[#616f89] dark:text-gray-400 text-sm leading-relaxed line-clamp-2">
-                        The current coffee vendor has raised prices by 15% while quality has
-                        decreased. Suggesting we open a tender for local roasters to bid for the
-                        cafeteria spot.
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between border-t border-gray-100 dark:border-gray-700 pt-4 mt-1">
-                      <div className="flex items-center gap-2">
-                        <div
-                          className="size-6 rounded-full bg-cover bg-center"
-                          style={{
-                            backgroundImage:
-                              "url('https://lh3.googleusercontent.com/aida-public/AB6AXuC13-JWdbYN4aJ3cnnrz3LhcJGP6nyFiSc0w3efj2cBuAwdv8CaMqlqM6Dvp5w-3VhYSTSa9r3y9lCePt5aKNkcOXQ_MVd8m_QlIqfEGhOA4gOqAfpfM-awXtsWuGkPdPVG5kBZls7sZRGN4N3jT_ByXEYpR4tvoKhQVWOIndcF2gEodfxTi6JJF2ikGyTIqcF9n6Gt21Ltq5-pq62L4LCAtSE4KyrEP31SKRRdu9tEEen31u5cQ_M-eXbkVGo8ZghJZfnSbTbQA9N5')",
-                          }}
-                        />
-                        <p className="text-xs text-[#616f89] dark:text-gray-400">
-                          Posted by{' '}
-                          <span className="font-semibold text-[#111318] dark:text-gray-200">
-                            Emily Blunt
-                          </span>{' '}
-                          • 1 week ago
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex flex-row md:flex-col items-center justify-between md:justify-center p-4 md:w-24 bg-gray-50 dark:bg-gray-800/50 border-t md:border-t-0 md:border-l border-[#dbdfe6]/50 dark:border-gray-700 gap-2">
-                    <button className="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 text-[#616f89] dark:text-gray-400 transition-colors group">
-                      <span className="material-symbols-outlined text-[24px] group-hover:text-primary">
-                        expand_less
-                      </span>
-                    </button>
-                    <span className="text-lg font-bold text-[#111318] dark:text-white">105</span>
-                    <button className="p-2 rounded-full hover:bg-gray-200 dark:hover:bg-gray-700 text-[#616f89] dark:text-gray-400 transition-colors group">
-                      <span className="material-symbols-outlined text-[24px] group-hover:text-red-500">
-                        expand_more
-                      </span>
-                    </button>
-                  </div>
-                </div>
+                ) : null}
               </div>
             </div>
+
+            <div className="mt-6 border-b border-[#dbdfe6] dark:border-gray-700 flex gap-4 text-sm font-semibold">
+              <button className={`pb-3 ${tab === 'popular' ? 'text-primary border-b-2 border-primary' : 'text-[#616f89] dark:text-gray-400'}`} onClick={() => changeTab('popular')}>Most Popular</button>
+              <button className={`pb-3 ${tab === 'viewed' ? 'text-primary border-b-2 border-primary' : 'text-[#616f89] dark:text-gray-400'}`} onClick={() => changeTab('viewed')}>Most Viewed</button>
+              <button className={`pb-3 ${tab === 'latest' ? 'text-primary border-b-2 border-primary' : 'text-[#616f89] dark:text-gray-400'}`} onClick={() => changeTab('latest')}>Latest Ideas</button>
+              <button className={`pb-3 ${tab === 'comments' ? 'text-primary border-b-2 border-primary' : 'text-[#616f89] dark:text-gray-400'}`} onClick={() => changeTab('comments')}>Latest Comments</button>
+            </div>
+
+            {tab !== 'comments' ? (
+              <div className="mt-4 grid grid-cols-1 gap-2 rounded-lg border bg-white p-3 dark:border-gray-700 dark:bg-[#111827] md:grid-cols-5">
+                <select
+                  className="rounded border px-2 py-2 text-sm"
+                  value={selectedCategoryId}
+                  onChange={(e) => {
+                    setPage(1)
+                    setSelectedCategoryId(e.target.value)
+                  }}
+                >
+                  <option value="">All categories</option>
+                  {categories.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.name}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="rounded border px-2 py-2 text-sm"
+                  value={selectedDepartmentId}
+                  onChange={(e) => {
+                    setPage(1)
+                    setSelectedDepartmentId(e.target.value)
+                  }}
+                >
+                  <option value="">All departments</option>
+                  {departments.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.code ? `${item.code} - ${item.name}` : item.name}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  type="date"
+                  className="rounded border px-2 py-2 text-sm"
+                  value={fromDate}
+                  onChange={(e) => {
+                    setPage(1)
+                    setFromDate(e.target.value)
+                  }}
+                />
+                <input
+                  type="date"
+                  className="rounded border px-2 py-2 text-sm"
+                  value={toDate}
+                  onChange={(e) => {
+                    setPage(1)
+                    setToDate(e.target.value)
+                  }}
+                />
+                <button
+                  className="rounded border px-2 py-2 text-sm hover:bg-gray-50"
+                  onClick={() => {
+                    setPage(1)
+                    setSelectedCategoryId('')
+                    setSelectedDepartmentId('')
+                    setFromDate('')
+                    setToDate('')
+                  }}
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : null}
+
+            {error && <div className="mt-4 rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+
+            <div className="mt-4 space-y-3">
+              {loading ? (
+                <div className="rounded-lg border bg-white p-4 dark:border-gray-700 dark:bg-[#111827]">Loading...</div>
+              ) : tab === 'comments' ? (
+                comments.length === 0 ? (
+                  <div className="rounded-lg border bg-white p-4 dark:border-gray-700 dark:bg-[#111827]">No comments yet.</div>
+                ) : (
+                  comments.map((comment) => (
+                    <div key={comment.id} className="rounded-lg border bg-white p-4 dark:border-gray-700 dark:bg-[#111827]">
+                      <div className="text-xs text-[#6b7280]">
+                        {comment.author?.displayName || 'Anonymous'} • {comment.createdAt ? new Date(comment.createdAt).toLocaleString() : '-'}
+                      </div>
+                      <div className="mt-2 text-sm">{comment.content}</div>
+                      {comment.idea?.id ? (
+                        <button className="mt-2 text-xs text-primary" onClick={() => navigate(`/ideas/${comment.idea?.id}`)}>
+                          View Idea: {comment.idea?.title || 'Untitled'}
+                        </button>
+                      ) : null}
+                    </div>
+                  ))
+                )
+              ) : ideas.length === 0 ? (
+                <div className="rounded-lg border bg-white p-4 dark:border-gray-700 dark:bg-[#111827]">No ideas found.</div>
+              ) : (
+                ideas.map((idea) => (
+                  <div key={idea.id} className="rounded-xl border bg-white p-4 dark:border-gray-700 dark:bg-[#111827]">
+                    <div className="flex flex-col items-start justify-between gap-3 sm:flex-row">
+                      <div>
+                        <div className="text-xs text-[#6b7280]">
+                          {getCategoryText(idea)} • {idea.createdAt ? new Date(idea.createdAt).toLocaleDateString() : '-'}
+                        </div>
+                        <button className="mt-1 text-left text-lg font-semibold hover:text-primary" onClick={() => navigate(`/ideas/${idea.id}`)}>
+                          {idea.title}
+                        </button>
+                        <p className="mt-1 text-sm text-[#4b5563] dark:text-gray-300 line-clamp-2">{idea.description}</p>
+                        <div className="mt-2 text-xs text-[#6b7280]">
+                          By {idea.author?.displayName || 'Anonymous'} • {idea.viewCount ?? 0} views • {idea.uniqueViewCount ?? 0} unique • Score {idea.score ?? idea.popularityScore ?? 0}
+                        </div>
+                      </div>
+                      <div className="flex flex-col gap-1">
+                        <button className="rounded border px-2 py-1 text-xs" onClick={() => voteIdea(idea.id, 'UP')}>
+                          👍 {idea.upVotesCount ?? 0}
+                        </button>
+                        <button className="rounded border px-2 py-1 text-xs" onClick={() => voteIdea(idea.id, 'DOWN')}>
+                          👎 {idea.downVotesCount ?? 0}
+                        </button>
+                        <button className="rounded border px-2 py-1 text-xs" onClick={() => editIdea(idea)}>
+                          Edit
+                        </button>
+                        {canDeleteIdeas ? (
+                          <button className="rounded border border-red-300 px-2 py-1 text-xs text-red-600" onClick={() => deleteIdea(idea)}>
+                            Delete
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+
+            {tab !== 'comments' ? (
+              <div className="mt-4 flex items-center justify-end gap-2">
+                <button
+                  disabled={page <= 1}
+                  className="rounded border px-3 py-1 text-sm disabled:opacity-50"
+                  onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                >
+                  Previous
+                </button>
+                <span className="text-sm text-[#6b7280]">Page {page} / {totalPages}</span>
+                <button
+                  disabled={page >= totalPages}
+                  className="rounded border px-3 py-1 text-sm disabled:opacity-50"
+                  onClick={() => setPage((prev) => Math.min(totalPages, prev + 1))}
+                >
+                  Next
+                </button>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
@@ -368,3 +513,4 @@ const IdeaFeed = () => {
 }
 
 export default IdeaFeed
+

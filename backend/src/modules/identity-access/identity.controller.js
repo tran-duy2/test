@@ -3,6 +3,11 @@ export class IdentityController {
     this.authService = authService;
     this.login = this.login.bind(this);
     this.logout = this.logout.bind(this);
+    this.register = this.register.bind(this);
+    this.forgotPassword = this.forgotPassword.bind(this);
+    this.resetPassword = this.resetPassword.bind(this);
+    this.getMe = this.getMe.bind(this);
+    this.updateMe = this.updateMe.bind(this);
   }
 
   async login(req, res) {
@@ -48,5 +53,52 @@ export class IdentityController {
     return res.status(200).json({
       message: "Dang xuat thanh cong.",
     });
+  }
+
+  async register(req, res, next) {
+    try {
+      const result = await this.authService.register(req.body || {});
+      return res.status(201).json(result);
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async forgotPassword(req, res, next) {
+    try {
+      await this.authService.requestPasswordReset(req.body?.email);
+      return res.status(200).json({ data: { accepted: true } });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async resetPassword(req, res, next) {
+    try {
+      await this.authService.resetPassword(req.body?.token, req.body?.newPassword);
+      return res.status(200).json({ data: { updated: true } });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async getMe(req, res, next) {
+    try {
+      const actorId = req.user?.id ?? req.user?.userId;
+      const data = await this.authService.getProfile(actorId);
+      return res.status(200).json({ data });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async updateMe(req, res, next) {
+    try {
+      const actorId = req.user?.id ?? req.user?.userId;
+      const data = await this.authService.updateProfile(actorId, req.body || {});
+      return res.status(200).json({ data });
+    } catch (err) {
+      return next(err);
+    }
   }
 }

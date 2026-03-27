@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 const CommentSchema = new mongoose.Schema(
   {
     ideaId: { type: mongoose.Schema.Types.ObjectId, ref: "Idea", required: true, index: true },
+    parentCommentId: { type: mongoose.Schema.Types.ObjectId, ref: "Comment", default: null, index: true },
     authorId: { type: mongoose.Schema.Types.ObjectId, ref: "Staff", required: true, index: true },
     content: { type: String, required: true, trim: true },
     isAnonymous: { type: Boolean, default: false },

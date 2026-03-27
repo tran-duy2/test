@@ -39,12 +39,24 @@ async function findByEmail(email, { includePassword = true } = {}) {
   return query;
 }
 
+async function findByResetTokenHash(resetPasswordTokenHash) {
+  return Staff.findOne({ resetPasswordTokenHash }).select("+resetPasswordTokenHash +resetPasswordExpiresAt");
+}
+
 async function findById(id) {
   return Staff.findById(id).populate("departmentId");
 }
 
 async function create(data) {
   return Staff.create(data);
+}
+
+async function createMany(items = []) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return [];
+  }
+
+  return Staff.insertMany(items, { ordered: false });
 }
 
 async function findAll({ page = 1, limit = 20, sort = { createdAt: -1 }, q, departmentId, role, status } = {}) {
@@ -93,12 +105,19 @@ async function existsByDepartmentId(departmentId) {
   return Boolean(await Staff.exists({ departmentId }));
 }
 
+async function findAllForExport() {
+  return Staff.find({}).populate("departmentId").sort({ createdAt: -1, _id: -1 });
+}
+
 export const staffRepo = {
   findByEmail,
+  findByResetTokenHash,
   findById,
   create,
+  createMany,
   findAll,
   updateById,
   findCoordinatorByDepartment,
   existsByDepartmentId,
+  findAllForExport,
 };

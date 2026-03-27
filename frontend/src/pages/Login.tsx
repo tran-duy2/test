@@ -1,7 +1,9 @@
 import type { CSSProperties, FormEvent } from 'react'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
+import { setAuthSession, type AuthUser } from '../utils/auth'
+import ThemeToggle from '../components/ThemeToggle'
 
 const bodyStyle: CSSProperties = {
   ['--checkbox-tick-svg' as string]:
@@ -14,6 +16,12 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const demoAccounts = [
+    { role: 'ADMIN', email: 'admin@uni.edu', password: 'Admin@123456' },
+    { role: 'QA_MANAGER', email: 'qa.manager@uni.edu', password: 'Admin@123456' },
+    { role: 'QA_COORDINATOR', email: 'qa.coordinator.it@uni.edu', password: 'Admin@123456' },
+    { role: 'STAFF', email: 'staff.academic@uni.edu', password: 'Admin@123456' },
+  ]
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -26,10 +34,10 @@ export default function Login() {
           accessToken: string
           tokenType: string
           expiresIn: number
-          user: unknown
+          user: AuthUser
         }>('/api/auth/login', { email, password })
 
-        localStorage.setItem('accessToken', result.accessToken)
+        setAuthSession(result.accessToken, result.user)
         navigate('/feed')
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Login failed'
@@ -42,10 +50,10 @@ export default function Login() {
 
   return (
     <div
-      className="font-display text-[#111318] bg-background-light dark:bg-background-dark dark:text-white overflow-x-hidden overflow-y-hidden antialiased flex flex-col min-h-screen h-screen"
+      className="font-display text-[#111318] bg-background-light dark:bg-background-dark dark:text-white overflow-x-hidden overflow-y-auto antialiased flex flex-col min-h-screen"
       style={bodyStyle}
     >
-      <div className="relative flex flex-1 w-full h-full min-h-screen flex-col">
+      <div className="relative flex w-full min-h-screen flex-col">
         {/* Background Image & Overlay */}
         <div className="absolute inset-0 z-0">
           <div className="absolute inset-0 bg-primary/20 mix-blend-multiply z-10" />
@@ -65,6 +73,9 @@ export default function Login() {
           {/* Login Card */}
           <div className="w-full max-w-[480px] bg-white dark:bg-[#1a202c] rounded-xl shadow-2xl overflow-hidden ring-1 ring-black/5">
             <div className="p-8 sm:p-10">
+              <div className="mb-3 flex justify-end">
+                <ThemeToggle />
+              </div>
               {/* Header Section */}
               <div className="flex flex-col items-center text-center mb-8 space-y-2">
                 <div className="flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary mb-2">
@@ -150,7 +161,7 @@ export default function Login() {
                     </span>
                   </label>
                   <a
-                    href="#"
+                    href="/forgot-password"
                     className="text-sm font-medium text-primary hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
                   >
                     Forgot password?
@@ -169,9 +180,32 @@ export default function Login() {
                 </div>
               </form>
 
+              <div className="mt-5 rounded-lg border border-[#e5e7eb] bg-[#f8fafc] p-3">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#6b7280]">Demo role accounts</p>
+                <div className="mt-2 grid gap-2">
+                  {demoAccounts.map((acc) => (
+                    <button
+                      key={acc.role}
+                      type="button"
+                      className="flex items-center justify-between rounded-md border bg-white px-3 py-2 text-left text-xs hover:border-primary"
+                      onClick={() => {
+                        setEmail(acc.email)
+                        setPassword(acc.password)
+                      }}
+                    >
+                      <span className="font-semibold text-[#111318]">{acc.role}</span>
+                      <span className="text-[#6b7280]">{acc.email}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Footer Info */}
               <div className="mt-8 border-t border-gray-100 dark:border-gray-700 pt-6">
                 <div className="flex flex-col items-center justify-center gap-3">
+                  <p className="text-sm text-[#616f89]">
+                    No account yet? <Link className="text-primary" to="/register">Register</Link>
+                  </p>
                   <p className="text-xs text-[#616f89] dark:text-gray-500 text-center">
                     © 2024 University Name. All rights reserved.
                   </p>

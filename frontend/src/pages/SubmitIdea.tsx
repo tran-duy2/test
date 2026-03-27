@@ -1,91 +1,99 @@
+import { useEffect, useState } from 'react'
+import { api } from '../services/api'
+
 interface SubmitIdeaProps {
   onCancel?: () => void
   onAgree?: () => void
 }
 
+type TermsStatus = {
+  hasConsented: boolean
+  acceptedAt: string | null
+  version: string | null
+}
+
 const SubmitIdea = ({ onCancel, onAgree }: SubmitIdeaProps) => {
+  const [termsStatus, setTermsStatus] = useState<TermsStatus | null>(null)
+  const [agree, setAgree] = useState(false)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    void (async () => {
+      setLoading(true)
+      setError(null)
+      try {
+        const res = await api.get<{ data: TermsStatus }>('/api/terms-consent/status')
+        setTermsStatus(res?.data || { hasConsented: false, acceptedAt: null, version: null })
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to load terms status')
+      } finally {
+        setLoading(false)
+      }
+    })()
+  }, [])
+
+  const handleAgree = () => {
+    void (async () => {
+      setError(null)
+      try {
+        if (!termsStatus?.hasConsented) {
+          if (!agree) {
+            setError('Bạn phải tick "I agree" để tiếp tục.')
+            return
+          }
+          await api.post('/api/terms-consent/accept', { version: 'v1' })
+        }
+        if (onAgree) onAgree()
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Cannot continue')
+      }
+    })()
+  }
+
   return (
     <div className="relative flex min-h-screen w-full items-center justify-center bg-background-light/60 px-4 py-8 text-[#111318]">
-      {/* Blurred background overlay to mimic underlying page */}
       <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_top,_rgba(15,23,42,0.4),_transparent_55%),radial-gradient(circle_at_bottom,_rgba(37,99,235,0.35),_transparent_55%)] blur-sm" />
-
-      {/* Modal container */}
       <div className="relative z-10 w-full max-w-3xl rounded-2xl bg-white shadow-2xl ring-1 ring-black/5">
-        {/* Header */}
         <div className="flex items-start gap-3 border-b border-[#e5e7eb] px-8 py-5">
           <div className="mt-1 flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-primary">
             <span className="material-symbols-outlined text-[20px]">policy</span>
           </div>
           <div>
             <h2 className="text-[18px] font-bold leading-tight">Terms of Service &amp; Privacy Policy</h2>
-            <p className="mt-0.5 text-[12px] text-[#6b7280]">
-              Please review the agreement below before submitting your idea.
-            </p>
+            <p className="mt-0.5 text-[12px] text-[#6b7280]">You must agree before submitting an idea.</p>
           </div>
         </div>
 
-        {/* Body */}
         <div className="max-h-[420px] space-y-4 overflow-y-auto px-8 py-6 text-[13px] leading-relaxed text-[#374151]">
-          <section>
-            <h3 className="mb-1 font-semibold">1. Intellectual Property Rights</h3>
-            <p>
-              By submitting an idea to UniIdeas, you acknowledge and agree that any contribution, suggestion, or idea
-              submitted becomes the sole property of the University immediately upon submission. You hereby assign all
-              rights, title, and interest in and to the submission to the University.
-            </p>
-          </section>
+          <p>
+            By submitting an idea, you agree to University moderation policies and acknowledge that anonymous posts still
+            keep your identity in secure records for investigation if required.
+          </p>
+          <p>
+            Inappropriate, offensive, or irrelevant content may be removed. Submission does not guarantee implementation.
+          </p>
 
-          <section>
-            <h3 className="mb-1 font-semibold">2. Public Visibility &amp; Anonymity</h3>
-            <p>
-              Unless the &quot;Post Anonymously&quot; option is selected, your name and department affiliation will be visible
-              to all logged-in staff and students. If you choose to post anonymously, your identity will be hidden from
-              the public interface but remains accessible to system administrators and the Idea Review Committee for
-              verification purposes.
-            </p>
-          </section>
+          {loading ? <p className="text-[#6b7280]">Checking your consent status...</p> : null}
+          {error ? <p className="text-red-600">{error}</p> : null}
 
-          <section>
-            <h3 className="mb-1 font-semibold">3. Appropriate Content</h3>
-            <p>
-              All submissions must adhere to the University Code of Conduct. Content that is discriminatory, offensive,
-              defamatory, or irrelevant to university operations will be removed without notice, and disciplinary action
-              may be taken.
+          {termsStatus?.hasConsented ? (
+            <p className="text-green-700">
+              You already accepted Terms (version {termsStatus.version || 'v1'}).
             </p>
-          </section>
-
-          <section>
-            <h3 className="mb-1 font-semibold">4. Review Process</h3>
-            <p>
-              Submission of an idea does not guarantee implementation. The University reserves the right to accept,
-              reject, or modify any idea based on feasibility, budget, and strategic alignment. You will be notified via
-              email regarding the status of your submission.
-            </p>
-          </section>
-
-          <section>
-            <h3 className="mb-1 font-semibold">5. Data Privacy</h3>
-            <p>
-              We collect personal data (name, email, department) to facilitate the management of the idea lifecycle.
-              This data is processed in accordance with the University&apos;s General Privacy Policy.
-            </p>
-          </section>
+          ) : (
+            <label className="flex items-start gap-2 rounded border bg-[#f8fafc] px-3 py-2">
+              <input type="checkbox" className="mt-0.5 h-4 w-4" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+              <span>I agree to the Terms &amp; Conditions.</span>
+            </label>
+          )}
         </div>
 
-        {/* Footer buttons */}
         <div className="flex items-center justify-end gap-3 border-t border-[#e5e7eb] bg-[#f9fafb] px-8 py-4">
-          <button
-            className="rounded-full border border-[#d1d5db] bg-white px-5 py-2 text-[13px] font-medium text-[#374151] hover:bg-gray-50"
-            type="button"
-            onClick={onCancel}
-          >
+          <button className="rounded-full border border-[#d1d5db] bg-white px-5 py-2 text-[13px] font-medium text-[#374151] hover:bg-gray-50" type="button" onClick={onCancel}>
             Cancel
           </button>
-          <button
-            className="rounded-full bg-primary px-5 py-2 text-[13px] font-semibold text-white shadow-sm hover:bg-blue-700"
-            type="button"
-            onClick={onAgree ?? onCancel}
-          >
+          <button className="rounded-full bg-primary px-5 py-2 text-[13px] font-semibold text-white shadow-sm hover:bg-blue-700" type="button" onClick={handleAgree} disabled={loading}>
             Agree and Continue
           </button>
         </div>

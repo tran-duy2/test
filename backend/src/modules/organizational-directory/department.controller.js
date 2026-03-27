@@ -7,6 +7,11 @@ export class DepartmentController {
     this.update = this.update.bind(this);
     this.deactivate = this.deactivate.bind(this);
     this.remove = this.remove.bind(this);
+    this.getIdeaStats = this.getIdeaStats.bind(this);
+    this.getCategoryIdeaStats = this.getCategoryIdeaStats.bind(this);
+    this.getTopIdeas = this.getTopIdeas.bind(this);
+    this.getActivityChart = this.getActivityChart.bind(this);
+    this.getUserContributions = this.getUserContributions.bind(this);
   }
 
   async getById(req, res, next) {
@@ -80,6 +85,51 @@ export class DepartmentController {
       await this.departmentService.deleteDepartment(req.params.id);
 
       return res.status(204).send();
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async getIdeaStats(req, res, next) {
+    try {
+      const data = await this.departmentService.getIdeaStatistics(req.query || {});
+      return res.status(200).json({ data });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async getCategoryIdeaStats(req, res, next) {
+    try {
+      const data = await this.departmentService.getCategoryIdeaStatistics(req.query || {});
+      return res.status(200).json({ data });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async getTopIdeas(req, res, next) {
+    try {
+      const data = await this.departmentService.getTopIdeas(req.query || {});
+      return res.status(200).json({ data });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async getActivityChart(req, res, next) {
+    try {
+      const data = await this.departmentService.getActivityChart(req.query || {});
+      return res.status(200).json({ data });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async getUserContributions(req, res, next) {
+    try {
+      const data = await this.departmentService.getUserContributions(req.query || {});
+      return res.status(200).json({ data });
     } catch (err) {
       return next(err);
     }

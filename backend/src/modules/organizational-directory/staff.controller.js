@@ -6,6 +6,7 @@ export class StaffController {
     this.create = this.create.bind(this);
     this.update = this.update.bind(this);
     this.setStatus = this.setStatus.bind(this);
+    this.importBulk = this.importBulk.bind(this);
   }
 
   async list(req, res, next) {
@@ -69,6 +70,15 @@ export class StaffController {
       return res.status(200).json({
         data: staff,
       });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async importBulk(req, res, next) {
+    try {
+      const result = await this.staffService.importStaff(req.body?.items || []);
+      return res.status(200).json({ data: result });
     } catch (err) {
       return next(err);
     }

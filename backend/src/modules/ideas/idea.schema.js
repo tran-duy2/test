@@ -4,13 +4,15 @@ const IdeaSchema = new mongoose.Schema(
 {
 title: { type: String, required: true, trim: true },
 description: { type: String, required: true, trim: true },
-categoryId: { type: mongoose.Schema.Types.ObjectId, ref: "Category", required: true, index: true },
+    categoryId: { type: mongoose.Schema.Types.ObjectId, ref: "Category", required: true, index: true },
+    categoryIds: [{ type: mongoose.Schema.Types.ObjectId, ref: "Category", index: true }],
 authorId: { type: mongoose.Schema.Types.ObjectId, ref: "Staff", required: true, index: true },
 departmentId: { type: mongoose.Schema.Types.ObjectId, ref: "Department", default: null, index: true },
 academicYearId: { type: mongoose.Schema.Types.ObjectId, ref: "AcademicYear", required: true, index: true },
 isAnonymous: { type: Boolean, default: false },
 attachmentCount: { type: Number, default: 0, min: 0 },
     viewCount: { type: Number, default: 0, min: 0 },
+    uniqueViewCount: { type: Number, default: 0, min: 0 },
 },
 { timestamps: true, versionKey: false }
 );

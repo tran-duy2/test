@@ -29,9 +29,19 @@ async function findAll({ page = 1, limit = 20, sort = { createdAt: -1 } } = {}) 
   };
 }
 
+async function deleteById(id) {
+  return Category.findByIdAndDelete(id);
+}
+
+async function updateById(id, patch) {
+  return Category.findByIdAndUpdate(id, patch, { new: true, runValidators: true });
+}
+
 export const categoryRepo = {
   create,
   findById,
   findByNormalizedName,
   findAll,
+  updateById,
+  deleteById,
 };
