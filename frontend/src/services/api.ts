@@ -21,15 +21,35 @@ function withAuthHeaders(headers: Record<string, string> = {}): Record<string, s
 
 async function throwApiError(response: Response): Promise<never> {
   const defaultMessage = `API Error: ${response.statusText}`;
+
+  // Read body as text first so we can gracefully handle non-JSON error responses.
+  let bodyText = '';
   try {
-    const payload = await response.json();
+    bodyText = await response.text();
+  } catch {
+    // ignore
+  }
+
+  if (!bodyText) {
+    throw new Error(defaultMessage);
+  }
+
+  try {
+    const payload = JSON.parse(bodyText) as unknown as {
+      error?: { message?: unknown };
+      message?: unknown;
+    };
+
     const message =
-      payload?.error?.message ||
-      payload?.message ||
+      payload?.error?.message ??
+      payload?.message ??
+      bodyText ??
       defaultMessage;
+
     throw new Error(String(message));
   } catch {
-    throw new Error(defaultMessage);
+    // Not JSON; surface raw response so UI can show the real reason.
+    throw new Error(bodyText || defaultMessage);
   }
 }
 
@@ -108,6 +128,10 @@ export const api = {
     });
     if (!response.ok) {
       await throwApiError(response);
+    }
+    // Some endpoints intentionally return 204 No Content after delete.
+    if (response.status === 204) {
+      return undefined as T;
     }
     return response.json();
   },

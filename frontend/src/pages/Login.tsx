@@ -16,12 +16,6 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const demoAccounts = [
-    { role: 'ADMIN', email: 'admin@uni.edu', password: 'Admin@123456' },
-    { role: 'QA_MANAGER', email: 'qa.manager@uni.edu', password: 'Admin@123456' },
-    { role: 'QA_COORDINATOR', email: 'qa.coordinator.it@uni.edu', password: 'Admin@123456' },
-    { role: 'STAFF', email: 'staff.academic@uni.edu', password: 'Admin@123456' },
-  ]
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
@@ -50,10 +44,10 @@ export default function Login() {
 
   return (
     <div
-      className="font-display text-[#111318] bg-background-light dark:bg-background-dark dark:text-white overflow-x-hidden overflow-y-auto antialiased flex flex-col min-h-screen"
+      className="font-display text-[#111318] bg-background-light dark:bg-background-dark dark:text-white overflow-hidden antialiased flex flex-col h-screen"
       style={bodyStyle}
     >
-      <div className="relative flex w-full min-h-screen flex-col">
+      <div className="relative flex h-full w-full flex-col">
         {/* Background Image & Overlay */}
         <div className="absolute inset-0 z-0">
           <div className="absolute inset-0 bg-primary/20 mix-blend-multiply z-10" />
@@ -62,22 +56,22 @@ export default function Login() {
             className="h-full w-full bg-cover bg-center bg-no-repeat"
             style={{
               backgroundImage:
-                'url(\"https://lh3.googleusercontent.com/aida-public/AB6AXuDBLE9TZBlp3D4dF3FiS0vx8CHb0D33Ln_bQCeMdO7mRIoKh7r0WxKxyeB55QU6yiD9hdz3yJab4jnZvJRr2bBk-r8zisYT_-sbv6k4T57W2hTbBG_TGJx-vaI7SqkfRz8NBGR0u3GFrqhailPkyyOTwHu9Iv3Nr1HoAHyzSjA3Njzr5lxqgkJtUCDKbIGytZX8hqwYS7mwAi86mkGSrY5hP90TSAe7J-M1Wsxn3wtIZTzvidIRDIxDZURLrhbSmj-_JH-6KmcIdqR8\")',
+                'url("https://lh3.googleusercontent.com/aida-public/AB6AXuDBLE9TZBlp3D4dF3FiS0vx8CHb0D33Ln_bQCeMdO7mRIoKh7r0WxKxyeB55QU6yiD9hdz3yJab4jnZvJRr2bBk-r8zisYT_-sbv6k4T57W2hTbBG_TGJx-vaI7SqkfRz8NBGR0u3GFrqhailPkyyOTwHu9Iv3Nr1HoAHyzSjA3Njzr5lxqgkJtUCDKbIGytZX8hqwYS7mwAi86mkGSrY5hP90TSAe7J-M1Wsxn3wtIZTzvidIRDIxDZURLrhbSmj-_JH-6KmcIdqR8")',
             }}
             aria-hidden="true"
           />
         </div>
 
         {/* Layout Container */}
-        <div className="relative z-20 flex flex-1 flex-col items-center justify-center px-4 py-10 sm:px-6 lg:px-8">
+        <div className="relative z-20 flex flex-1 flex-col items-center justify-center px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
           {/* Login Card */}
-          <div className="w-full max-w-[480px] bg-white dark:bg-[#1a202c] rounded-xl shadow-2xl overflow-hidden ring-1 ring-black/5">
-            <div className="p-8 sm:p-10">
+          <div className="w-full max-w-[480px] rounded-xl bg-white shadow-2xl ring-1 ring-black/5 dark:bg-[#1a202c]">
+            <div className="p-6 sm:p-8">
               <div className="mb-3 flex justify-end">
                 <ThemeToggle />
               </div>
               {/* Header Section */}
-              <div className="flex flex-col items-center text-center mb-8 space-y-2">
+              <div className="mb-6 flex flex-col items-center text-center space-y-2">
                 <div className="flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 text-primary mb-2">
                   <span className="material-symbols-outlined" style={{ fontSize: 36 }}>
                     school
@@ -92,7 +86,7 @@ export default function Login() {
               </div>
 
               {/* Login Form */}
-              <form className="space-y-6" method="POST" onSubmit={handleSubmit}>
+              <form className="space-y-4" method="POST" onSubmit={handleSubmit}>
                 {error && (
                   <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                     {error}
@@ -180,34 +174,14 @@ export default function Login() {
                 </div>
               </form>
 
-              <div className="mt-5 rounded-lg border border-[#e5e7eb] bg-[#f8fafc] p-3">
-                <p className="text-xs font-semibold uppercase tracking-wide text-[#6b7280]">Demo role accounts</p>
-                <div className="mt-2 grid gap-2">
-                  {demoAccounts.map((acc) => (
-                    <button
-                      key={acc.role}
-                      type="button"
-                      className="flex items-center justify-between rounded-md border bg-white px-3 py-2 text-left text-xs hover:border-primary"
-                      onClick={() => {
-                        setEmail(acc.email)
-                        setPassword(acc.password)
-                      }}
-                    >
-                      <span className="font-semibold text-[#111318]">{acc.role}</span>
-                      <span className="text-[#6b7280]">{acc.email}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               {/* Footer Info */}
-              <div className="mt-8 border-t border-gray-100 dark:border-gray-700 pt-6">
+              <div className="mt-6 border-t border-gray-100 pt-4 dark:border-gray-700">
                 <div className="flex flex-col items-center justify-center gap-3">
                   <p className="text-sm text-[#616f89]">
                     No account yet? <Link className="text-primary" to="/register">Register</Link>
                   </p>
                   <p className="text-xs text-[#616f89] dark:text-gray-500 text-center">
-                    © 2024 University Name. All rights reserved.
+                    © 2026 University Name. All rights reserved.
                   </p>
                   <div className="flex items-center gap-4">
                     <a

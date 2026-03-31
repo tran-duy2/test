@@ -2,7 +2,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react
 import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../services/api'
 import { getAuthUser } from '../utils/auth'
-import ThemeToggle from '../components/ThemeToggle'
+import AppShell from '../components/AppShell'
 
 type Category = { id: string; name: string }
 type IdeaCategory = { id?: string; name?: string }
@@ -301,16 +301,25 @@ const IdeaDetails = () => {
       ? idea.categories.map((c) => c?.name).filter(Boolean).join(', ')
       : idea?.category?.name || 'Uncategorized'
 
-  if (loading) return <div className="min-h-screen p-6">Loading...</div>
-  if (!idea) return <div className="min-h-screen p-6">Idea not found.</div>
+  if (loading)
+    return (
+      <AppShell>
+        <div className="min-h-screen p-6">Loading...</div>
+      </AppShell>
+    )
+  if (!idea)
+    return (
+      <AppShell>
+        <div className="min-h-screen p-6">Idea not found.</div>
+      </AppShell>
+    )
 
   return (
-    <div className="min-h-screen bg-background-light px-3 py-5 text-[#111318] font-display dark:bg-[#0b1220] dark:text-gray-100 md:px-4 md:py-8">
+    <AppShell>
       <main className="mx-auto max-w-4xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button className="rounded border px-3 py-1 text-sm" onClick={() => navigate('/feed')}>Back to feed</button>
           <div className="flex flex-wrap items-center gap-2">
-            <ThemeToggle />
             {canEdit ? (
               <button className="rounded border px-3 py-1 text-sm" onClick={() => setIsEditing((v) => !v)}>
                 {isEditing ? 'Cancel edit' : 'Edit'}
@@ -493,7 +502,7 @@ const IdeaDetails = () => {
           </div>
         </div>
       ) : null}
-    </div>
+    </AppShell>
   )
 }
 

@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
-import { clearAuthSession, getAuthUser } from '../utils/auth'
-import ThemeToggle from '../components/ThemeToggle'
+import AppShell from '../components/AppShell'
 
 type AcademicYear = {
   id: string
@@ -12,8 +10,6 @@ type AcademicYear = {
 }
 
 const DataExport = () => {
-  const navigate = useNavigate()
-  const authUser = getAuthUser()
   const [activeYear, setActiveYear] = useState<AcademicYear | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -95,32 +91,8 @@ const DataExport = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#f3f4fb] text-[#111318] font-display dark:bg-[#0b1220] dark:text-gray-100">
-      <header className="flex flex-col items-start justify-between gap-3 border-b border-[#e2e5ef] bg-white px-4 py-3 dark:border-gray-700 dark:bg-[#111827] md:flex-row md:items-center md:px-10">
-        <div className="flex items-center gap-3">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white">
-            <span className="material-symbols-outlined text-[20px]">cloud_download</span>
-          </div>
-          <span className="text-[14px] font-bold">UniIdeas QA Portal</span>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 md:w-auto">
-          <ThemeToggle />
-          <button className="rounded-lg border px-3 py-1 text-xs" onClick={() => navigate('/feed')}>Feed</button>
-          <button className="rounded-lg border px-3 py-1 text-xs" onClick={() => navigate('/analytics')}>Analytics</button>
-          <button className="rounded-lg border px-3 py-1 text-xs" onClick={() => navigate('/categories')}>Categories</button>
-          <button
-            className="rounded-lg border px-3 py-1 text-xs"
-            onClick={() => {
-              clearAuthSession()
-              navigate('/login')
-            }}
-          >
-            Logout ({authUser?.displayName || 'User'})
-          </button>
-        </div>
-      </header>
-
-      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-4 py-5 md:px-6 md:py-6">
+    <AppShell>
+      <main className="mx-auto flex max-w-5xl flex-col gap-6 px-3 py-4 md:px-6 md:py-6">
         <header>
           <h1 className="text-2xl font-bold leading-snug">Data Export &amp; Reporting</h1>
           <p className="mt-1 text-[13px] text-[#6b7280] dark:text-gray-400">
@@ -219,7 +191,7 @@ const DataExport = () => {
           </div>
         </section>
       </main>
-    </div>
+    </AppShell>
   )
 }
 

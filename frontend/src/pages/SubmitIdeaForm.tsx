@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
-import ThemeToggle from '../components/ThemeToggle'
+import AppShell from '../components/AppShell'
 
 type Category = {
   id: string
@@ -110,8 +110,8 @@ const SubmitIdeaForm = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background-light px-3 py-5 text-[#111318] font-display dark:bg-[#0b1220] dark:text-gray-100 md:px-4 md:py-8">
-      <main className="mx-auto flex max-w-3xl flex-col gap-5">
+    <AppShell>
+      <main className="mx-auto flex max-w-3xl flex-col gap-5 px-3 py-4 md:px-4 md:py-6">
         <header className="flex flex-wrap items-start justify-between gap-2">
           <div>
           <h1 className="text-2xl font-bold leading-snug">Submit a New Idea</h1>
@@ -119,7 +119,6 @@ const SubmitIdeaForm = () => {
             Share your improvement idea with the University.
           </p>
           </div>
-          <ThemeToggle />
         </header>
 
         {loading ? <div className="rounded-xl border bg-white dark:border-gray-700 dark:bg-[#111827] px-6 py-5">Loading...</div> : null}
@@ -196,7 +195,7 @@ const SubmitIdeaForm = () => {
           </div>
         </form>
       </main>
-    </div>
+    </AppShell>
   )
 }
 

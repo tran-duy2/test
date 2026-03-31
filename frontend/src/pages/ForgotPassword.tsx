@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../services/api'
-import ThemeToggle from '../components/ThemeToggle'
+import AuthLayout from '../components/AuthLayout'
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState('')
@@ -26,21 +26,29 @@ export default function ForgotPassword() {
   }
 
   return (
-    <div className="min-h-screen bg-[#f3f4fb] dark:bg-[#0b1220] flex items-center justify-center p-4">
-      <form className="w-full max-w-md rounded-xl border bg-white dark:bg-[#111827] dark:border-gray-700 p-6 space-y-4" onSubmit={onSubmit}>
-        <div className="flex justify-end"><ThemeToggle /></div>
-        <h1 className="text-2xl font-bold">Forgot Password</h1>
+    <AuthLayout title="Forgot Password">
+      <form className="space-y-4" onSubmit={onSubmit}>
         {done ? <div className="rounded border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">If this email exists, a reset link has been sent.</div> : null}
         {error ? <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
-        <input className="h-11 w-full rounded border px-3 dark:border-gray-600 dark:bg-[#0f172a]" placeholder="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
-        <button disabled={submitting} className="h-11 w-full rounded bg-primary text-white font-semibold disabled:opacity-60">
+        <input
+          className="h-12 w-full rounded-lg border border-[#dbdfe6] bg-white px-[15px] text-base text-[#111318] focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 dark:border-gray-600 dark:bg-gray-800 dark:text-white placeholder:text-[#616f89]"
+          placeholder="Email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+        <button
+          disabled={submitting}
+          className="flex h-12 w-full cursor-pointer items-center justify-center overflow-hidden rounded-lg bg-primary px-5 text-base font-bold text-white shadow-md transition-all hover:bg-blue-700 hover:shadow-lg active:scale-[0.98] disabled:opacity-60 disabled:hover:bg-primary"
+        >
           {submitting ? 'Sending...' : 'Send Reset Link'}
         </button>
         <p className="text-sm text-[#6b7280]">
           Back to <Link className="text-primary" to="/login">Login</Link>
         </p>
       </form>
-    </div>
+    </AuthLayout>
   )
 }
 

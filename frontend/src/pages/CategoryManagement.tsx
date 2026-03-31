@@ -1,8 +1,6 @@
 import { type FormEvent, useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
-import { clearAuthSession, getAuthUser } from '../utils/auth'
-import ThemeToggle from '../components/ThemeToggle'
+import AppShell from '../components/AppShell'
 
 type Category = {
   id: string
@@ -12,8 +10,6 @@ type Category = {
 }
 
 const CategoryManagement = () => {
-  const navigate = useNavigate()
-  const authUser = getAuthUser()
   const [categories, setCategories] = useState<Category[]>([])
   const [search, setSearch] = useState('')
   const [name, setName] = useState('')
@@ -128,38 +124,8 @@ const CategoryManagement = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#f3f4fb] text-[#111318] font-display dark:bg-[#0b1220] dark:text-gray-100">
-      <header className="flex flex-col items-start justify-between gap-3 border-b border-[#e2e5ef] bg-white px-4 py-3 dark:border-gray-700 dark:bg-[#111827] md:flex-row md:items-center md:px-10">
-        <div className="flex flex-wrap items-center gap-3 md:gap-8">
-          <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary text-white">
-              <span className="material-symbols-outlined text-[20px]">lightbulb</span>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-[14px] font-bold">UniIdeas Portal</span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button className="rounded-lg border px-3 py-1 text-xs" onClick={() => navigate('/feed')}>Feed</button>
-            <button className="rounded-lg border px-3 py-1 text-xs" onClick={() => navigate('/analytics')}>Analytics</button>
-            <button className="rounded-lg border px-3 py-1 text-xs" onClick={() => navigate('/reports/export')}>Export</button>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <ThemeToggle />
-          <button
-            className="rounded-lg border px-3 py-1 text-xs"
-            onClick={() => {
-              clearAuthSession()
-              navigate('/login')
-            }}
-          >
-            Logout ({authUser?.displayName || 'User'})
-          </button>
-        </div>
-      </header>
-
-      <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-5 md:px-6 md:py-6">
+    <AppShell>
+      <main className="mx-auto w-full max-w-5xl px-3 py-4 md:px-6 md:py-6 space-y-5">
         <header className="flex flex-col items-start justify-between gap-4 md:flex-row">
           <div>
             <h1 className="text-2xl font-bold leading-snug">Category Management</h1>
@@ -287,7 +253,7 @@ const CategoryManagement = () => {
           </div>
         </section>
       </main>
-    </div>
+    </AppShell>
   )
 }
 

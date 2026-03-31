@@ -12,13 +12,14 @@ function applyTheme(mode: ThemeMode) {
 }
 
 export default function ThemeToggle() {
-  const [mode, setMode] = useState<ThemeMode>('system')
+  const [mode, setMode] = useState<ThemeMode>(() => {
+    const saved = localStorage.getItem(STORAGE_KEY) as ThemeMode | null
+    return saved || 'system'
+  })
 
   useEffect(() => {
-    const saved = (localStorage.getItem(STORAGE_KEY) as ThemeMode | null) || 'system'
-    setMode(saved)
-    applyTheme(saved)
-  }, [])
+    applyTheme(mode)
+  }, [mode])
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')

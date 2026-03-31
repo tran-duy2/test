@@ -3,6 +3,26 @@ import { AppError } from "../shared/errors/app-error.js";
 
 const SENSITIVE_KEYS = new Set(["password", "newPassword", "currentPassword", "token"]);
 
+function isLocalRequest(req) {
+  const ip = String(req.ip || req.socket?.remoteAddress || "").toLowerCase();
+  const hostname = String(req.hostname || req.headers?.host || "").toLowerCase();
+  const isLoopbackIp = ip === "::1" || ip === "127.0.0.1" || ip === "::ffff:127.0.0.1";
+  const isLocalHost =
+    hostname.startsWith("localhost") ||
+    hostname.startsWith("127.0.0.1") ||
+    hostname.startsWith("[::1]");
+  return isLoopbackIp || isLocalHost;
+}
+
+function getRetryAfterMs(req, windowMs) {
+  const resetTime = req?.rateLimit?.resetTime;
+  if (!resetTime) {
+    return windowMs;
+  }
+  const diff = new Date(resetTime).getTime() - Date.now();
+  return diff > 0 ? diff : 0;
+}
+
 function stripHtml(input) {
   return String(input)
     .replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, "")
@@ -64,13 +84,14 @@ const apiRateLimiter = rateLimit({
   limit: 300,
   standardHeaders: true,
   legacyHeaders: false,
-  handler: (_req, _res, next, options) => {
+  skip: (req) => isLocalRequest(req),
+  handler: (req, _res, next, options) => {
     next(
       new AppError(
         "Qua nhieu request. Vui long thu lai sau.",
         429,
         "RATE_LIMIT_EXCEEDED",
-        { retryAfterMs: options.windowMs }
+        { retryAfterMs: getRetryAfterMs(req, options.windowMs) }
       )
     );
   },
@@ -81,13 +102,14 @@ const authRateLimiter = rateLimit({
   limit: 20,
   standardHeaders: true,
   legacyHeaders: false,
-  handler: (_req, _res, next, options) => {
+  skip: (req) => isLocalRequest(req),
+  handler: (req, _res, next, options) => {
     next(
       new AppError(
         "Qua nhieu lan dang nhap/doi mat khau. Vui long thu lai sau.",
         429,
         "AUTH_RATE_LIMIT_EXCEEDED",
-        { retryAfterMs: options.windowMs }
+        { retryAfterMs: getRetryAfterMs(req, options.windowMs) }
       )
     );
   },
