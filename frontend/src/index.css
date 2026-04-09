@@ -13,6 +13,10 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+:root.dark {
+  color-scheme: dark;
+}
+
 a {
   font-weight: 500;
   color: #646cff;
@@ -28,6 +32,13 @@ body {
   min-width: 320px;
   min-height: 100vh;
   overflow-y: auto;
+  background-color: #f3f4fb;
+  color: #111318;
+}
+
+:root.dark body {
+  background-color: #0b1220;
+  color: #e5e7eb;
 }
 
 /* Keep global styles minimal; pages/components own their UI styling. */

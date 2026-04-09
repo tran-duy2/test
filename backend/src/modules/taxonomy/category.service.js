@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { categoryRepo as defaultCategoryRepo } from "./category.repo.js";
+import { ideaRepo as defaultIdeaRepo } from "../ideas/idea.repo.fixed.js";
 import { AppError } from "../../shared/errors/app-error.js";
 
 const DEFAULT_PAGE = 1;
@@ -101,8 +102,9 @@ function toDuplicateNameError(name) {
 }
 
 export class CategoryService {
-    constructor({ categoryRepo = defaultCategoryRepo } = {}) {
+    constructor({ categoryRepo = defaultCategoryRepo, ideaRepo = defaultIdeaRepo } = {}) {
         this.categoryRepo = categoryRepo;
+        this.ideaRepo = ideaRepo;
     }
 
     async create({ name, description, createdBy }) {
@@ -139,5 +141,68 @@ export class CategoryService {
         const sort = parseSort(query.sort);
 
         return this.categoryRepo.findAll({ page, limit, sort });
+    }
+
+    async remove(categoryId) {
+        if (!mongoose.isValidObjectId(categoryId)) {
+            throw AppError.badRequest("Category id khong hop le.", { id: categoryId }, "INVALID_IDENTIFIER");
+        }
+
+        const existing = await this.categoryRepo.findById(categoryId);
+        if (!existing) {
+            throw AppError.notFound("Khong tim thay category.", { id: categoryId }, "CATEGORY_NOT_FOUND");
+        }
+
+        const isUsed = await this.ideaRepo.existsByCategoryId(categoryId);
+        if (isUsed) {
+            throw AppError.conflict(
+                "Khong the xoa category da duoc su dung.",
+                { id: categoryId },
+                "CATEGORY_IN_USE"
+            );
+        }
+
+        await this.categoryRepo.deleteById(categoryId);
+    }
+
+    async update(categoryId, { name, description }) {
+        if (!mongoose.isValidObjectId(categoryId)) {
+            throw AppError.badRequest("Category id khong hop le.", { id: categoryId }, "INVALID_IDENTIFIER");
+        }
+
+        const existing = await this.categoryRepo.findById(categoryId);
+        if (!existing) {
+            throw AppError.notFound("Khong tim thay category.", { id: categoryId }, "CATEGORY_NOT_FOUND");
+        }
+
+        const patch = {};
+
+        if (name !== undefined) {
+            const normalizedName = normalizeName(name, { required: true });
+            const nameLower = normalizedName.toLowerCase();
+            const duplicated = await this.categoryRepo.findByNormalizedName(nameLower);
+            if (duplicated && String(duplicated.id ?? duplicated._id) !== String(categoryId)) {
+                throw toDuplicateNameError(normalizedName);
+            }
+            patch.name = normalizedName;
+            patch.nameLower = nameLower;
+        }
+
+        if (description !== undefined) {
+            patch.description = normalizeDescription(description);
+        }
+
+        if (Object.keys(patch).length === 0) {
+            throw AppError.badRequest("Khong co thong tin cap nhat.", null, "EMPTY_UPDATE_PAYLOAD");
+        }
+
+        try {
+            return await this.categoryRepo.updateById(categoryId, patch);
+        } catch (err) {
+            if (err?.code === 11000 && err?.keyPattern?.nameLower) {
+                throw toDuplicateNameError(String(patch.name || ""));
+            }
+            throw err;
+        }
     }
 }

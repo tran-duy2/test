@@ -35,6 +35,22 @@ function ensureValidDateField(value, field, context = {}) {
   return parsedDate;
 }
 
+function ensureAcademicYearIsActive(academicYear, { message, details, code } = {}) {
+  if (academicYear?.isActive !== false) {
+    return;
+  }
+
+  throw AppError.conflict(
+    message || "Academic year nay dang INACTIVE, khong cho phep thuc hien thao tac.",
+    {
+      academicYearId: String(academicYear?._id ?? academicYear?.id ?? ""),
+      isActive: false,
+      ...(details || {}),
+    },
+    code || ERROR_CODES.ACADEMIC_YEAR_INACTIVE
+  );
+}
+
 export class ClosureService {
   constructor({ academicYearRepo = defaultAcademicYearRepo } = {}) {
     this.academicYearRepo = academicYearRepo;
@@ -62,6 +78,12 @@ export class ClosureService {
     }
 
     return activeAcademicYear;
+  }
+
+  async ensureAcademicYearActiveOrThrow(academicYearId, options = {}) {
+    const academicYear = await this.getAcademicYearByIdOrThrow(academicYearId);
+    ensureAcademicYearIsActive(academicYear, options);
+    return academicYear;
   }
 
   async isIdeaSubmissionOpen(now = new Date()) {
@@ -106,5 +128,11 @@ export class ClosureService {
     const activeAcademicYear = await this.getActiveAcademicYearOrThrow();
 
     return referenceDate.getTime() > activeAcademicYear.finalClosureDate.getTime();
+  }
+
+  async isExportAllowedForAcademicYear(academicYearId, now = new Date()) {
+    const referenceDate = normalizeReferenceDate(now);
+    const commentWindow = await this.getCommentWindowForAcademicYearOrThrow(academicYearId);
+    return referenceDate.getTime() > commentWindow.finalClosureDate.getTime();
   }
 }

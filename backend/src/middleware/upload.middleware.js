@@ -16,6 +16,7 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",
 ]);
+const ALLOWED_EXTENSIONS = new Set([".pdf", ".doc", ".docx", ".xls", ".xlsx", ".jpg", ".jpeg", ".png"]);
 
 const currentDirectory = path.dirname(fileURLToPath(import.meta.url));
 const backendRootDirectory = path.resolve(currentDirectory, "../..");
@@ -50,6 +51,18 @@ function buildIdeaUploadMiddleware() {
       files: MAX_FILES,
     },
     fileFilter(_req, file, callback) {
+      const extension = path.extname(String(file.originalname || "")).toLowerCase();
+      if (!ALLOWED_EXTENSIONS.has(extension)) {
+        callback(
+          AppError.badRequest(
+            "Phan mo rong tep khong duoc ho tro.",
+            { extension, field: file.fieldname },
+            "UNSUPPORTED_FILE_EXTENSION"
+          )
+        );
+        return;
+      }
+
       if (!ALLOWED_MIME_TYPES.has(file.mimetype)) {
         callback(
           AppError.badRequest(

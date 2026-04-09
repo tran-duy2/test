@@ -5,7 +5,14 @@ const DepartmentSchema = new mongoose.Schema(
     code: { type: String, required: true, trim: true, uppercase: true },
     name: { type: String, required: true, trim: true },
     description: { type: String, trim: true },
-    isActive: { type: Boolean, default: true, index: true },
+    adminEnabled: { type: Boolean, default: true, index: true },
+    systemDisabledReason: {
+      type: String,
+      enum: ["NONE", "NO_COORDINATOR"],
+      default: "NO_COORDINATOR",
+      index: true,
+    },
+    isActive: { type: Boolean, default: false, index: true },
   },
   { timestamps: true, versionKey: false }
 );

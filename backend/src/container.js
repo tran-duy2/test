@@ -10,6 +10,7 @@ import { DepartmentController } from "./modules/organizational-directory/departm
 import { staffRepo } from "./modules/organizational-directory/staff.repo.js";
 import { StaffService } from "./modules/organizational-directory/staff.service.js";
 import { StaffController } from "./modules/organizational-directory/staff.controller.js";
+import { DepartmentStateService } from "./modules/organizational-directory/department-state.service.js";
 import { categoryRepo } from "./modules/taxonomy/category.repo.js";
 import { CategoryService } from "./modules/taxonomy/category.service.js";
 import { CategoryController } from "./modules/taxonomy/category.controller.js";
@@ -27,18 +28,36 @@ import { IdeaController } from "./modules/ideas/idea.controller.js";
 import { termsConsentRepo } from "./modules/terms-consent/terms-consent.repo.js";
 import { TermsConsentService } from "./modules/terms-consent/terms-consent.service.js";
 import { TermsConsentController } from "./modules/terms-consent/terms-consent.controller.js";
+import { ExportService } from "./modules/export/export.service.js";
+import { ExportController } from "./modules/export/export.controller.js";
+import { notificationRepo } from "./modules/notifications/notification.repo.js";
+import { NotificationService } from "./modules/notifications/notification.service.js";
+import { NotificationController } from "./modules/notifications/notification.controller.js";
+import { systemConfigRepo } from "./modules/system-config/system-config.repo.js";
+import { SystemConfigService } from "./modules/system-config/system-config.service.js";
+import { SystemConfigController } from "./modules/system-config/system-config.controller.js";
+import { reportRepo } from "./modules/moderation/report.repo.js";
+import { ReportService } from "./modules/moderation/report.service.js";
+import { ReportController } from "./modules/moderation/report.controller.js";
 
 function createContainer() {
   const mongoClient = new MongoClient({
     uri: process.env.MONGODB_URI,
   });
+  const notificationService = new NotificationService({ notificationRepo });
+  const systemConfigService = new SystemConfigService({ systemConfigRepo });
+  const closureService = new ClosureService();
+  const reportService = new ReportService({ reportRepo, ideaRepo, commentRepo, attachmentRepo, closureService });
 
   // Services
-  const authService = new AuthService();
+  const authService = new AuthService({
+    staffRepoAdapter: staffRepo,
+    departmentRepoAdapter: departmentRepo,
+  });
   const academicYearService = new AcademicYearService();
-  const closureService = new ClosureService();
-  const departmentService = new DepartmentService({ departmentRepo, staffRepo });
-  const staffService = new StaffService({ staffRepo, departmentRepo });
+  const departmentStateService = new DepartmentStateService({ departmentRepo, staffRepo });
+  const departmentService = new DepartmentService({ departmentRepo, staffRepo, departmentStateService });
+  const staffService = new StaffService({ staffRepo, departmentRepo, departmentStateService });
   const categoryService = new CategoryService({ categoryRepo });
   const viewService = new ViewService({ viewRepo, ideaRepo });
   const commentService = new CommentService({
@@ -46,11 +65,13 @@ function createContainer() {
     ideaRepo,
     staffRepo,
     closureService,
+    notificationService,
   });
   const voteService = new VoteService({
     voteRepo,
     ideaRepo,
     staffRepo,
+    closureService,
   });
   const termsConsentService = new TermsConsentService({
     termsConsentRepo,
@@ -64,7 +85,9 @@ function createContainer() {
     staffRepo,
     closureService,
     viewService,
+    notificationService,
   });
+  const exportService = new ExportService();
 
   // Controllers
   const identityController = new IdentityController({
@@ -90,6 +113,18 @@ function createContainer() {
   const termsConsentController = new TermsConsentController({
     termsConsentService,
   });
+  const exportController = new ExportController({
+    exportService,
+  });
+  const notificationController = new NotificationController({
+    notificationService,
+  });
+  const systemConfigController = new SystemConfigController({
+    systemConfigService,
+  });
+  const reportController = new ReportController({
+    reportService,
+  });
 
   return {
     controllers: {
@@ -100,6 +135,10 @@ function createContainer() {
       categoryController,
       ideaController,
       termsConsentController,
+      exportController,
+      notificationController,
+      systemConfigController,
+      reportController,
     },
     database: {
       mongoClient,
@@ -111,11 +150,18 @@ function createContainer() {
       departmentService,
       staffService,
       categoryService,
+      attachmentRepo,
+    attachmentStorage,
       viewService,
       commentService,
       voteService,
       ideaService,
       termsConsentService,
+      exportService,
+      notificationService,
+      systemConfigService,
+      reportService,
+      departmentStateService,
     },
   };
 }

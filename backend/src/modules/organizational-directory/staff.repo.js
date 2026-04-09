@@ -47,6 +47,14 @@ async function create(data) {
   return Staff.create(data);
 }
 
+async function createMany(items = []) {
+  if (!Array.isArray(items) || items.length === 0) {
+    return [];
+  }
+
+  return Staff.insertMany(items, { ordered: false });
+}
+
 async function findAll({ page = 1, limit = 20, sort = { createdAt: -1 }, q, departmentId, role, status } = {}) {
   const skip = (page - 1) * limit;
   const query = buildListQuery({ q, departmentId, role, status });
@@ -89,16 +97,35 @@ async function findCoordinatorByDepartment(departmentId, excludedId = null) {
   return Staff.findOne(query);
 }
 
+async function findActiveCoordinatorsByDepartmentIds(departmentIds = []) {
+  if (!Array.isArray(departmentIds) || departmentIds.length === 0) {
+    return [];
+  }
+
+  return Staff.find({
+    departmentId: { $in: departmentIds },
+    role: "QA_COORDINATOR",
+    status: "ACTIVE",
+  }).populate("departmentId");
+}
+
 async function existsByDepartmentId(departmentId) {
   return Boolean(await Staff.exists({ departmentId }));
+}
+
+async function findAllForExport() {
+  return Staff.find({}).populate("departmentId").sort({ createdAt: -1, _id: -1 });
 }
 
 export const staffRepo = {
   findByEmail,
   findById,
   create,
+  createMany,
   findAll,
   updateById,
   findCoordinatorByDepartment,
+  findActiveCoordinatorsByDepartmentIds,
   existsByDepartmentId,
+  findAllForExport,
 };

@@ -11,7 +11,13 @@ async function createMany(records = []) {
 async function findByIdeaId(ideaId) {
   return IdeaAttachment.find({ ideaId }).sort({ createdAt: 1 });
 }
+async function findByIdeaIds(ideaIds = []) {
+  if (!Array.isArray(ideaIds) || ideaIds.length === 0) {
+    return [];
+  }
 
+  return IdeaAttachment.find({ ideaId: { $in: ideaIds } }).sort({ ideaId: 1, createdAt: 1 });
+}
 async function findById(id) {
   return IdeaAttachment.findById(id);
 }
@@ -23,6 +29,7 @@ async function deleteByIdeaId(ideaId) {
 export const attachmentRepo = {
   createMany,
   findByIdeaId,
+  findByIdeaIds,
   findById,
   deleteByIdeaId,
 };

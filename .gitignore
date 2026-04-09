@@ -44,3 +44,13 @@ coverage/
 .npm/
 .pnpm-store/
 *.tsbuildinfo
+
+.codex/
+AGENTS.md
+GEMINI.md
+
+# Local import samples (test-only)
+import-samples/
+
+# Runtime uploads (local/dev)
+backend/uploads/

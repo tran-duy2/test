@@ -3,6 +3,8 @@ export class IdentityController {
     this.authService = authService;
     this.login = this.login.bind(this);
     this.logout = this.logout.bind(this);
+    this.getMe = this.getMe.bind(this);
+    this.updateMe = this.updateMe.bind(this);
   }
 
   async login(req, res) {
@@ -11,7 +13,7 @@ export class IdentityController {
 
       if (!email || !password) {
         return res.status(400).json({
-          error: { code: "VALIDATION_ERROR", message: "Thiếu email hoặc mật khẩu." },
+          error: { code: "VALIDATION_ERROR", message: "Email and password are required." },
         });
       }
 
@@ -20,16 +22,16 @@ export class IdentityController {
     } catch (err) {
       if (err.message === "INVALID_CREDENTIALS") {
         return res.status(401).json({
-          error: { code: "AUTH_INVALID_CREDENTIALS", message: "Email hoặc mật khẩu không đúng." },
+          error: { code: "AUTH_INVALID_CREDENTIALS", message: "Invalid email or password." },
         });
       }
       if (err.message === "ACCOUNT_DISABLED") {
         return res.status(403).json({
-          error: { code: "AUTH_ACCOUNT_DISABLED", message: "Tài khoản bị vô hiệu hóa." },
+          error: { code: "AUTH_ACCOUNT_DISABLED", message: "This account is disabled." },
         });
       }
       return res.status(500).json({
-        error: { code: "INTERNAL_ERROR", message: "Lỗi hệ thống." },
+        error: { code: "INTERNAL_ERROR", message: "Internal server error." },
       });
     }
   }
@@ -46,7 +48,27 @@ export class IdentityController {
     console.info("Logout audit", logoutAudit);
 
     return res.status(200).json({
-      message: "Dang xuat thanh cong.",
+      message: "Logout successful.",
     });
+  }
+
+  async getMe(req, res, next) {
+    try {
+      const actorId = req.user?.id ?? req.user?.userId;
+      const data = await this.authService.getProfile(actorId);
+      return res.status(200).json({ data });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async updateMe(req, res, next) {
+    try {
+      const actorId = req.user?.id ?? req.user?.userId;
+      const data = await this.authService.updateProfile(actorId, req.body || {});
+      return res.status(200).json({ data });
+    } catch (err) {
+      return next(err);
+    }
   }
 }

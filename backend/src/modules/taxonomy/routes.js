@@ -9,6 +9,8 @@ function createTaxonomyRouter({ categoryController }) {
 
     router.post("/categories", requireRole("QA_MANAGER"), categoryController.create);
     router.get("/categories", categoryController.list);
+    router.patch("/categories/:id", requireRole("QA_MANAGER"), categoryController.update);
+    router.delete("/categories/:id", requireRole("QA_MANAGER"), categoryController.remove);
 
     return router;
 }
