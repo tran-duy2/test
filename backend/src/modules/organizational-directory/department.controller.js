@@ -6,6 +6,8 @@ export class DepartmentController {
     this.list = this.list.bind(this);
     this.update = this.update.bind(this);
     this.deactivate = this.deactivate.bind(this);
+    this.activate = this.activate.bind(this);
+    this.assignCoordinator = this.assignCoordinator.bind(this);
     this.remove = this.remove.bind(this);
     this.getIdeaStats = this.getIdeaStats.bind(this);
     this.getCategoryIdeaStats = this.getCategoryIdeaStats.bind(this);
@@ -74,6 +76,31 @@ export class DepartmentController {
 
       return res.status(200).json({
         data: department,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async activate(req, res, next) {
+    try {
+      const department = await this.departmentService.activateDepartment(req.params.id);
+
+      return res.status(200).json({
+        data: department,
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async assignCoordinator(req, res, next) {
+    try {
+      const staffId = req.body?.staffId ?? null;
+      const result = await this.departmentService.assignCoordinator(req.params.id, staffId);
+
+      return res.status(200).json({
+        data: result,
       });
     } catch (err) {
       return next(err);

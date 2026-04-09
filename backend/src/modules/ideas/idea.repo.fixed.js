@@ -6,7 +6,7 @@ function applyReadModel(query) {
   // Populate common read-model fields used by services/controllers.
   return query
     .populate({ path: "categoryId", select: "name description" })
-    .populate({ path: "categoryIds", select: "name description" })
+    .populate({ path: "academicYearId", select: "name startDate closureDate finalClosureDate isActive" })
     .populate({ path: "authorId", select: "displayName role" })
     .populate({ path: "departmentId", select: "code name" });
 }
@@ -14,6 +14,38 @@ function applyReadModel(query) {
 function normalizeObjectId(value) {
   if (!mongoose.isValidObjectId(value)) return value;
   return new mongoose.Types.ObjectId(String(value));
+}
+
+function buildIdeaQuery({ categoryId, departmentId, academicYearId, authorId, fromDate, toDate } = {}) {
+  const query = {};
+
+  if (categoryId) {
+    query.categoryId = normalizeObjectId(categoryId);
+  }
+
+  if (departmentId) {
+    query.departmentId = normalizeObjectId(departmentId);
+  }
+
+  if (academicYearId) {
+    query.academicYearId = normalizeObjectId(academicYearId);
+  }
+
+  if (authorId) {
+    query.authorId = normalizeObjectId(authorId);
+  }
+
+  if (fromDate || toDate) {
+    query.createdAt = {};
+    if (fromDate) {
+      query.createdAt.$gte = fromDate;
+    }
+    if (toDate) {
+      query.createdAt.$lte = toDate;
+    }
+  }
+
+  return query;
 }
 
 async function create(data) {
@@ -28,9 +60,19 @@ async function findDetailById(id) {
   return applyReadModel(Idea.findById(id));
 }
 
-async function findAll({ page = 1, limit = 5, sort = { createdAt: -1 } } = {}) {
+async function findAll({
+  page = 1,
+  limit = 5,
+  sort = { createdAt: -1 },
+  categoryId,
+  departmentId,
+  academicYearId,
+  authorId,
+  fromDate,
+  toDate,
+} = {}) {
   const skip = (page - 1) * limit;
-  const query = {};
+  const query = buildIdeaQuery({ categoryId, departmentId, academicYearId, authorId, fromDate, toDate });
 
   const [items, total] = await Promise.all([
     applyReadModel(Idea.find(query)).sort(sort).skip(skip).limit(limit),
@@ -46,12 +88,18 @@ async function findAll({ page = 1, limit = 5, sort = { createdAt: -1 } } = {}) {
   };
 }
 
-async function findMostPopular({ academicYearId, page = 1, limit = 5 } = {}) {
+async function findMostPopular({
+  academicYearId,
+  page = 1,
+  limit = 5,
+  categoryId,
+  departmentId,
+  authorId,
+  fromDate,
+  toDate,
+} = {}) {
   const skip = (page - 1) * limit;
-  const matchQuery = {};
-  if (academicYearId) {
-    matchQuery.academicYearId = normalizeObjectId(academicYearId);
-  }
+  const matchQuery = buildIdeaQuery({ categoryId, departmentId, academicYearId, authorId, fromDate, toDate });
 
   const [rankedItems, total] = await Promise.all([
     Idea.aggregate([
@@ -149,9 +197,18 @@ async function findMostPopular({ academicYearId, page = 1, limit = 5 } = {}) {
   };
 }
 
-async function findMostViewed({ page = 1, limit = 5 } = {}) {
+async function findMostViewed({
+  page = 1,
+  limit = 5,
+  categoryId,
+  departmentId,
+  academicYearId,
+  authorId,
+  fromDate,
+  toDate,
+} = {}) {
   const skip = (page - 1) * limit;
-  const query = {};
+  const query = buildIdeaQuery({ categoryId, departmentId, academicYearId, authorId, fromDate, toDate });
 
   const [items, total] = await Promise.all([
     applyReadModel(Idea.find(query))
@@ -172,7 +229,7 @@ async function findMostViewed({ page = 1, limit = 5 } = {}) {
 
 async function findByAcademicYear(academicYearId) {
   const normalizedAcademicYearId = normalizeObjectId(academicYearId);
-  return Idea.find({ academicYearId: normalizedAcademicYearId }).sort({ createdAt: -1 });
+  return applyReadModel(Idea.find({ academicYearId: normalizedAcademicYearId })).sort({ createdAt: -1 });
 }
 
 async function updateById(id, patch) {
@@ -192,7 +249,7 @@ async function deleteById(id) {
 }
 
 async function existsByCategoryId(categoryId) {
-  return Boolean(await Idea.exists({ $or: [{ categoryId }, { categoryIds: categoryId }] }));
+  return Boolean(await Idea.exists({ categoryId }));
 }
 
 async function countByDepartment({ academicYearId = null } = {}) {
@@ -226,27 +283,12 @@ async function countByCategory({ academicYearId = null } = {}) {
     pipeline.push({ $match: matchStage });
   }
 
-  pipeline.push(
-    {
-      $addFields: {
-        effectiveCategoryIds: {
-          $cond: [
-            { $gt: [{ $size: { $ifNull: ["$categoryIds", []] } }, 0] },
-            "$categoryIds",
-            [{ $ifNull: ["$categoryId", null] }],
-          ],
-        },
-      },
+  pipeline.push({
+    $group: {
+      _id: "$categoryId",
+      ideasCount: { $sum: 1 },
     },
-    { $unwind: "$effectiveCategoryIds" },
-    { $match: { effectiveCategoryIds: { $ne: null } } },
-    {
-      $group: {
-        _id: "$effectiveCategoryIds",
-        ideasCount: { $sum: 1 },
-      },
-    }
-  );
+  });
 
   return Idea.aggregate(pipeline);
 }
@@ -315,4 +357,3 @@ export const ideaRepo = {
   countByAuthor,
   countByDay,
 };
-

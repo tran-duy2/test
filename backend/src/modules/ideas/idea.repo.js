@@ -5,6 +5,7 @@ import IdeaVote from "./vote.schema.js";
 function applyReadModel(query) {
   return query
     .populate({ path: "categoryId", select: "name description" })
+    .populate({ path: "academicYearId", select: "name startDate closureDate finalClosureDate isActive" })
     .populate({ path: "authorId", select: "displayName role" })
     .populate({ path: "departmentId", select: "code name" });
 }
@@ -27,11 +28,13 @@ async function findAll({
   sort = { createdAt: -1 },
   categoryId,
   departmentId,
+  academicYearId,
+  authorId,
   fromDate,
   toDate,
 } = {}) {
   const skip = (page - 1) * limit;
-  const query = buildIdeaQuery({ categoryId, departmentId, fromDate, toDate });
+  const query = buildIdeaQuery({ categoryId, departmentId, academicYearId, authorId, fromDate, toDate });
 
   const [items, total] = await Promise.all([
     applyReadModel(Idea.find(query)).sort(sort).skip(skip).limit(limit),
@@ -55,16 +58,23 @@ function normalizeObjectId(value) {
   return new mongoose.Types.ObjectId(String(value));
 }
 
-function buildIdeaQuery({ categoryId, departmentId, fromDate, toDate } = {}) {
+function buildIdeaQuery({ categoryId, departmentId, academicYearId, authorId, fromDate, toDate } = {}) {
   const query = {};
 
   if (categoryId) {
-    const normalizedCategoryId = normalizeObjectId(categoryId);
-    query.$or = [{ categoryId: normalizedCategoryId }, { categoryIds: normalizedCategoryId }];
+    query.categoryId = normalizeObjectId(categoryId);
   }
 
   if (departmentId) {
     query.departmentId = normalizeObjectId(departmentId);
+  }
+
+  if (academicYearId) {
+    query.academicYearId = normalizeObjectId(academicYearId);
+  }
+
+  if (authorId) {
+    query.authorId = normalizeObjectId(authorId);
   }
 
   if (fromDate || toDate) {
@@ -86,11 +96,12 @@ async function findMostPopular({
   limit = 5,
   categoryId,
   departmentId,
+  authorId,
   fromDate,
   toDate,
 } = {}) {
   const skip = (page - 1) * limit;
-  const matchQuery = buildIdeaQuery({ categoryId, departmentId, fromDate, toDate });
+  const matchQuery = buildIdeaQuery({ categoryId, departmentId, authorId, fromDate, toDate });
   if (academicYearId) {
     matchQuery.academicYearId = normalizeObjectId(academicYearId);
   }
@@ -181,11 +192,13 @@ async function findMostViewed({
   limit = 5,
   categoryId,
   departmentId,
+  academicYearId,
+  authorId,
   fromDate,
   toDate,
 } = {}) {
   const skip = (page - 1) * limit;
-  const query = buildIdeaQuery({ categoryId, departmentId, fromDate, toDate });
+  const query = buildIdeaQuery({ categoryId, departmentId, academicYearId, authorId, fromDate, toDate });
 
   const [items, total] = await Promise.all([
     applyReadModel(Idea.find(query))

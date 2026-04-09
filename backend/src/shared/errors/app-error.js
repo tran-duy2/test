@@ -12,19 +12,19 @@ class AppError extends Error {
     return new AppError(message, 400, code, details);
   }
 
-  static unauthorized(message = "Ban chua duoc xac thuc.", details = null, code = "AUTH_UNAUTHORIZED") {
+  static unauthorized(message = "Authentication required.", details = null, code = "AUTH_UNAUTHORIZED") {
     return new AppError(message, 401, code, details);
   }
 
-  static forbidden(message = "Ban khong co quyen truy cap.", details = null, code = "AUTH_FORBIDDEN") {
+  static forbidden(message = "You do not have permission to access this resource.", details = null, code = "AUTH_FORBIDDEN") {
     return new AppError(message, 403, code, details);
   }
 
-  static notFound(message = "Khong tim thay tai nguyen.", details = null, code = "NOT_FOUND") {
+  static notFound(message = "Resource not found.", details = null, code = "NOT_FOUND") {
     return new AppError(message, 404, code, details);
   }
 
-  static conflict(message = "Du lieu bi xung dot.", details = null, code = "CONFLICT") {
+  static conflict(message = "Data conflict.", details = null, code = "CONFLICT") {
     return new AppError(message, 409, code, details);
   }
 }

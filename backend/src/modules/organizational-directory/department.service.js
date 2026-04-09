@@ -4,6 +4,10 @@ import { staffRepo as defaultStaffRepo } from "./staff.repo.js";
 import { ideaRepo as defaultIdeaRepo } from "../ideas/idea.repo.fixed.js";
 import { categoryRepo as defaultCategoryRepo } from "../taxonomy/category.repo.js";
 import { AppError } from "../../shared/errors/app-error.js";
+import {
+  DepartmentStateService as DefaultDepartmentStateService,
+  SYSTEM_DISABLED_REASON,
+} from "./department-state.service.js";
 
 const DEFAULT_PAGE = 1;
 const DEFAULT_LIMIT = 20;
@@ -140,6 +144,26 @@ function ensureValidIdentifier(id) {
   }
 }
 
+function normalizeStaffId(value) {
+  if (value === undefined || value === null || value === "") {
+    throw AppError.badRequest("Truong staffId la bat buoc.", { field: "staffId" }, "VALIDATION_ERROR");
+  }
+
+  if (!mongoose.isValidObjectId(value)) {
+    throw AppError.badRequest("Staff id khong hop le.", { staffId: value }, "INVALID_IDENTIFIER");
+  }
+
+  return String(value);
+}
+
+function normalizeOptionalStaffId(value) {
+  if (value === undefined || value === null || value === "") {
+    return null;
+  }
+
+  return normalizeStaffId(value);
+}
+
 function toDuplicateCodeError(code) {
   return AppError.conflict(
     "Department code da ton tai.",
@@ -148,37 +172,92 @@ function toDuplicateCodeError(code) {
   );
 }
 
+function extractDepartmentId(staff) {
+  if (!staff?.departmentId) {
+    return null;
+  }
+
+  if (typeof staff.departmentId === "object" && staff.departmentId._id) {
+    return String(staff.departmentId._id);
+  }
+
+  return String(staff.departmentId);
+}
+
 export class DepartmentService {
   constructor({
     departmentRepo = defaultDepartmentRepo,
     staffRepo = defaultStaffRepo,
     ideaRepo = defaultIdeaRepo,
     categoryRepo = defaultCategoryRepo,
+    departmentStateService = null,
   } = {}) {
     this.departmentRepo = departmentRepo;
     this.staffRepo = staffRepo;
     this.ideaRepo = ideaRepo;
     this.categoryRepo = categoryRepo;
+    this.departmentStateService =
+      departmentStateService ||
+      new DefaultDepartmentStateService({
+        departmentRepo: this.departmentRepo,
+        staffRepo: this.staffRepo,
+      });
+  }
+
+  resolveDepartmentDisabledReason(department) {
+    const adminEnabled = department?.adminEnabled !== false;
+    if (!adminEnabled) {
+      return "MANUAL";
+    }
+
+    if (department?.systemDisabledReason === SYSTEM_DISABLED_REASON.NO_COORDINATOR) {
+      return "NO_COORDINATOR";
+    }
+
+    return "NONE";
+  }
+
+  serializeDepartmentWithState(department, coordinator = null) {
+    if (!department) {
+      return null;
+    }
+
+    const base = typeof department.toJSON === "function" ? department.toJSON() : department;
+    return {
+      ...base,
+      coordinator: coordinator ?? null,
+      disabledReason: this.resolveDepartmentDisabledReason(base),
+    };
   }
 
   async createDepartment(payload = {}) {
     const code = normalizeCode(payload.code, { required: true });
     const name = normalizeName(payload.name, { required: true });
     const description = normalizeDescription(payload.description, { required: false });
-    const isActive = parseBooleanValue(payload.isActive, "isActive") ?? true;
+    const nextAdminEnabled =
+      parseBooleanValue(payload.adminEnabled, "adminEnabled") ??
+      parseBooleanValue(payload.isActive, "isActive") ??
+      true;
 
     const existing = await this.departmentRepo.findByCode(code);
     if (existing) {
       throw toDuplicateCodeError(code);
     }
 
-    const createPayload = { code, name, isActive };
+    const createPayload = {
+      code,
+      name,
+      adminEnabled: nextAdminEnabled,
+      systemDisabledReason: SYSTEM_DISABLED_REASON.NO_COORDINATOR,
+      isActive: false,
+    };
     if (description !== undefined && description !== null) {
       createPayload.description = description;
     }
 
     try {
-      return await this.departmentRepo.create(createPayload);
+      const createdDepartment = await this.departmentRepo.create(createPayload);
+      return this.departmentStateService.recomputeDepartmentState(createdDepartment._id);
     } catch (err) {
       if (err?.code === 11000 && err?.keyPattern?.code) {
         throw toDuplicateCodeError(code);
@@ -194,8 +273,33 @@ export class DepartmentService {
     const sort = parseSort(query.sort);
     const q = String(query.q || "").trim() || undefined;
     const isActive = parseBooleanValue(query.isActive, "isActive");
+    const result = await this.departmentRepo.findAll({ page, limit, sort, q, isActive });
+    const departmentIds = result.items.map((item) => String(item.id ?? item._id));
+    const coordinators = await this.staffRepo.findActiveCoordinatorsByDepartmentIds(departmentIds);
+    const coordinatorByDepartmentId = new Map();
 
-    return this.departmentRepo.findAll({ page, limit, sort, q, isActive });
+    coordinators.forEach((coordinator) => {
+      const departmentId = extractDepartmentId(coordinator);
+      if (!departmentId || coordinatorByDepartmentId.has(departmentId)) {
+        return;
+      }
+      coordinatorByDepartmentId.set(departmentId, {
+        id: String(coordinator.id ?? coordinator._id),
+        displayName: coordinator.displayName ?? coordinator.email ?? "Unknown",
+        status: coordinator.status ?? "ACTIVE",
+      });
+    });
+
+    return {
+      ...result,
+      items: result.items.map((item) => {
+        const departmentId = String(item.id ?? item._id);
+        return this.serializeDepartmentWithState(
+          item,
+          coordinatorByDepartmentId.get(departmentId) ?? null
+        );
+      }),
+    };
   }
 
   async getDepartment(id) {
@@ -206,7 +310,16 @@ export class DepartmentService {
       throw AppError.notFound("Khong tim thay department.", { id }, "DEPARTMENT_NOT_FOUND");
     }
 
-    return department;
+    const coordinator = await this.staffRepo.findCoordinatorByDepartment(id);
+    const coordinatorPayload = coordinator
+      ? {
+          id: String(coordinator.id ?? coordinator._id),
+          displayName: coordinator.displayName ?? coordinator.email ?? "Unknown",
+          status: coordinator.status ?? "ACTIVE",
+        }
+      : null;
+
+    return this.serializeDepartmentWithState(department, coordinatorPayload);
   }
 
   async updateDepartment(id, patch = {}) {
@@ -214,15 +327,20 @@ export class DepartmentService {
     const normalizedPatch = {};
     const unsetPatch = {};
     const nextCode = normalizeCode(patch.code, { required: false });
-      const nextName = normalizeName(patch.name, { required: false });
-      const nextDescription = normalizeDescription(patch.description, { required: false });
-    const nextIsActive = parseBooleanValue(patch.isActive, "isActive");
+    const nextName = normalizeName(patch.name, { required: false });
+    const nextDescription = normalizeDescription(patch.description, { required: false });
+    const nextAdminEnabled =
+      parseBooleanValue(patch.adminEnabled, "adminEnabled") ??
+      parseBooleanValue(patch.isActive, "isActive");
 
     if (nextCode !== undefined) {
       if (nextCode !== existingDepartment.code) {
         const departmentWithSameCode = await this.departmentRepo.findByCode(nextCode);
 
-        if (departmentWithSameCode && String(departmentWithSameCode._id) !== String(existingDepartment._id)) {
+        if (
+          departmentWithSameCode &&
+          String(departmentWithSameCode._id) !== String(existingDepartment.id ?? existingDepartment._id)
+        ) {
           throw toDuplicateCodeError(nextCode);
         }
       }
@@ -242,8 +360,8 @@ export class DepartmentService {
       }
     }
 
-    if (nextIsActive !== undefined) {
-      normalizedPatch.isActive = nextIsActive;
+    if (nextAdminEnabled !== undefined) {
+      normalizedPatch.adminEnabled = nextAdminEnabled;
     }
 
     if (Object.keys(normalizedPatch).length === 0 && Object.keys(unsetPatch).length === 0) {
@@ -273,19 +391,35 @@ export class DepartmentService {
       throw AppError.notFound("Khong tim thay department.", { id }, "DEPARTMENT_NOT_FOUND");
     }
 
-    return updatedDepartment;
+    return this.departmentStateService.recomputeDepartmentState(updatedDepartment._id);
   }
 
   async deactivateDepartment(id) {
     await this.getDepartment(id);
 
-    const updatedDepartment = await this.departmentRepo.updateById(id, { isActive: false });
+    const updatedDepartment = await this.departmentRepo.updateById(id, {
+      $set: { adminEnabled: false },
+    });
 
     if (!updatedDepartment) {
       throw AppError.notFound("Khong tim thay department.", { id }, "DEPARTMENT_NOT_FOUND");
     }
 
-    return updatedDepartment;
+    return this.departmentStateService.recomputeDepartmentState(updatedDepartment._id);
+  }
+
+  async activateDepartment(id) {
+    await this.getDepartment(id);
+
+    const updatedDepartment = await this.departmentRepo.updateById(id, {
+      $set: { adminEnabled: true },
+    });
+
+    if (!updatedDepartment) {
+      throw AppError.notFound("Khong tim thay department.", { id }, "DEPARTMENT_NOT_FOUND");
+    }
+
+    return this.departmentStateService.recomputeDepartmentState(updatedDepartment._id);
   }
 
   async deleteDepartment(id) {
@@ -305,6 +439,107 @@ export class DepartmentService {
 
     if (!deletedDepartment) {
       throw new AppError("Khong the xoa department.", 500, "INTERNAL_ERROR");
+    }
+  }
+
+  async assignCoordinator(departmentId, staffIdInput) {
+    ensureValidIdentifier(departmentId);
+    const staffId = normalizeOptionalStaffId(staffIdInput);
+
+    const [department, currentCoordinator] = await Promise.all([
+      this.departmentRepo.findById(departmentId),
+      this.staffRepo.findCoordinatorByDepartment(departmentId),
+    ]);
+
+    if (!department) {
+      throw AppError.notFound("Khong tim thay department.", { id: departmentId }, "DEPARTMENT_NOT_FOUND");
+    }
+
+    if (department.adminEnabled === false) {
+      throw AppError.conflict(
+        "Department dang bi vo hieu hoa boi admin.",
+        { departmentId },
+        "DEPARTMENT_ADMIN_DISABLED"
+      );
+    }
+
+    if (!staffId) {
+      if (!currentCoordinator) {
+        await this.departmentStateService.recomputeDepartmentState(departmentId);
+        return null;
+      }
+
+      const releasedCoordinator = await this.staffRepo.updateById(currentCoordinator._id, {
+        departmentId: null,
+      });
+
+      await this.departmentStateService.recomputeDepartmentState(departmentId);
+      return releasedCoordinator;
+    }
+
+    const staff = await this.staffRepo.findById(staffId);
+    if (!staff) {
+      throw AppError.notFound("Khong tim thay staff.", { id: staffId }, "STAFF_NOT_FOUND");
+    }
+
+    if (staff.role === "ADMIN") {
+      throw AppError.badRequest(
+        "Khong the gan tai khoan ADMIN thanh QA Coordinator.",
+        { staffId },
+        "ROLE_NOT_ASSIGNABLE"
+      );
+    }
+
+    if (staff.role !== "QA_COORDINATOR" || staff.status !== "ACTIVE") {
+      throw AppError.conflict(
+        "Chi duoc gan staff QA_COORDINATOR dang ACTIVE.",
+        { staffId },
+        "INVALID_COORDINATOR_CANDIDATE"
+      );
+    }
+
+    const selectedStaffDepartmentId = extractDepartmentId(staff);
+    if (selectedStaffDepartmentId) {
+      throw AppError.conflict(
+        "Chi duoc chon QA Coordinator chua duoc phan cong department (coordinator pool).",
+        { staffId, departmentId: selectedStaffDepartmentId },
+        "COORDINATOR_ALREADY_ASSIGNED"
+      );
+    }
+
+    const previousStaffDepartmentId = selectedStaffDepartmentId;
+    const shouldUnassignCurrent = currentCoordinator && String(currentCoordinator._id) !== staffId;
+
+    if (shouldUnassignCurrent) {
+      await this.staffRepo.updateById(currentCoordinator._id, { departmentId: null });
+    }
+
+    try {
+      const updatedStaff = await this.staffRepo.updateById(staffId, {
+        role: "QA_COORDINATOR",
+        departmentId,
+        status: "ACTIVE",
+      });
+
+      if (!updatedStaff) {
+        throw AppError.notFound("Khong tim thay staff.", { id: staffId }, "STAFF_NOT_FOUND");
+      }
+
+      await this.departmentStateService.recomputeDepartmentsState([
+        departmentId,
+        previousStaffDepartmentId,
+      ]);
+      return updatedStaff;
+    } catch (error) {
+      if (shouldUnassignCurrent) {
+        try {
+          await this.staffRepo.updateById(currentCoordinator._id, { departmentId });
+        } catch {
+          // best-effort rollback
+        }
+      }
+
+      throw error;
     }
   }
 

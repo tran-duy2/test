@@ -3,6 +3,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../services/api'
 import { getAuthUser } from '../utils/auth'
 import AppShell from '../components/AppShell'
+import AlertModal from '../components/AlertModal'
 
 type Category = { id: string; name: string }
 type IdeaCategory = { id?: string; name?: string }
@@ -31,6 +32,10 @@ type IdeaDetail = {
   myVote?: 'UP' | 'DOWN' | null
   viewCount?: number
   uniqueViewCount?: number
+  academicYearId?: string
+  academicYear?: { id?: string; name?: string; isActive?: boolean } | null
+  ideaClosureDate?: string | null
+  commentClosureDate?: string | null
 }
 type CommentItem = {
   id: string
@@ -42,7 +47,6 @@ type CommentItem = {
 }
 type ListResponse<T> = { data: T[]; meta?: { page?: number; totalPages?: number } }
 type DataResponse<T> = { data: T }
-type ActiveYear = { finalClosureDate?: string | null }
 const COMMENT_LIMIT = 10
 
 const IdeaDetails = () => {
@@ -60,7 +64,7 @@ const IdeaDetails = () => {
   const [isEditing, setIsEditing] = useState(false)
   const [editTitle, setEditTitle] = useState('')
   const [editDescription, setEditDescription] = useState('')
-  const [editCategoryIds, setEditCategoryIds] = useState<string[]>([])
+  const [editCategoryId, setEditCategoryId] = useState('')
   const [editAnonymous, setEditAnonymous] = useState(false)
   const [commentText, setCommentText] = useState('')
   const [commentAnonymous, setCommentAnonymous] = useState(false)
@@ -68,11 +72,18 @@ const IdeaDetails = () => {
   const [editingCommentId, setEditingCommentId] = useState<string | null>(null)
   const [editingCommentContent, setEditingCommentContent] = useState('')
   const [commentClosed, setCommentClosed] = useState(false)
+  const [ideaEditClosed, setIdeaEditClosed] = useState(false)
   const [reportReason, setReportReason] = useState('')
   const [reportingIdea, setReportingIdea] = useState(false)
   const [reportingCommentId, setReportingCommentId] = useState<string | null>(null)
+  const [warningModal, setWarningModal] = useState<{ title: string; message: string } | null>(null)
+
+  const openWarningModal = (title: string, message: string) => {
+    setWarningModal({ title, message })
+  }
 
   const canDelete = authUser?.role === 'ADMIN' || authUser?.role === 'QA_MANAGER'
+  const isAcademicYearInactive = idea?.academicYear?.isActive === false
   const canEdit = useMemo(() => {
     if (!idea || !authUser) return false
     if (authUser.role === 'ADMIN' || authUser.role === 'QA_MANAGER') return true
@@ -89,29 +100,25 @@ const IdeaDetails = () => {
 
   const loadDetail = useCallback(async () => {
     if (!id) return
-    const [ideaResp, categoriesResp, activeYearResp] = await Promise.all([
+    const [ideaResp, categoriesResp] = await Promise.all([
       api.get<DataResponse<IdeaDetail>>(`/api/ideas/${id}`),
       api.get<ListResponse<Category>>('/api/taxonomy/categories?limit=100&sort=name'),
-      api.get<DataResponse<ActiveYear>>('/api/governance/academic-years/active'),
     ])
     const detail = ideaResp?.data
     setIdea(detail)
     setCategories(Array.isArray(categoriesResp?.data) ? categoriesResp.data : [])
     setEditTitle(detail?.title || '')
     setEditDescription(detail?.description || '')
-    const ids = Array.isArray(detail?.categories)
-      ? detail.categories.map((c) => c?.id).filter(Boolean) as string[]
-      : detail?.category?.id
-        ? [detail.category.id]
-        : []
-    setEditCategoryIds(ids)
+    const currentCategoryId = detail?.category?.id || (Array.isArray(detail?.categories) ? detail.categories[0]?.id || '' : '')
+    setEditCategoryId(currentCategoryId)
     setEditAnonymous(Boolean(detail?.isAnonymous))
-    const finalClosureDate = activeYearResp?.data?.finalClosureDate
-    if (finalClosureDate) {
-      setCommentClosed(Date.now() > new Date(finalClosureDate).getTime())
-    } else {
-      setCommentClosed(false)
-    }
+    const commentClosure = detail?.commentClosureDate ? new Date(detail.commentClosureDate) : null
+    const ideaClosure = detail?.ideaClosureDate ? new Date(detail.ideaClosureDate) : null
+    const inactive = detail?.academicYear?.isActive === false
+    setCommentClosed(
+      inactive || Boolean(commentClosure && !Number.isNaN(commentClosure.getTime()) && Date.now() > commentClosure.getTime()),
+    )
+    setIdeaEditClosed(inactive || Boolean(ideaClosure && !Number.isNaN(ideaClosure.getTime()) && Date.now() > ideaClosure.getTime()))
     await loadComments(commentPage)
   }, [id, commentPage, loadComments])
 
@@ -132,6 +139,13 @@ const IdeaDetails = () => {
 
   const voteIdea = (type: 'UP' | 'DOWN') => {
     if (!id) return
+    if (isAcademicYearInactive) {
+      openWarningModal(
+        'Academic year is inactive',
+        'This idea belongs to an INACTIVE academic year, so voting is not allowed.',
+      )
+      return
+    }
     void (async () => {
       try {
         await api.post(`/api/ideas/${id}/votes`, { type })
@@ -145,6 +159,15 @@ const IdeaDetails = () => {
   const submitComment = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!id) return
+    if (commentClosed) {
+      openWarningModal(
+        isAcademicYearInactive ? 'Academic year is inactive' : 'Comment window is closed',
+        isAcademicYearInactive
+          ? 'This idea belongs to an INACTIVE academic year, so commenting is not allowed.'
+          : 'The comment window for this idea is closed based on the Final Closure Date of its academic year.',
+      )
+      return
+    }
     void (async () => {
       try {
         setSaving(true)
@@ -175,6 +198,13 @@ const IdeaDetails = () => {
 
   const saveEditComment = (commentId: string) => {
     if (!id) return
+    if (isAcademicYearInactive) {
+      openWarningModal(
+        'Academic year is inactive',
+        'This idea belongs to an INACTIVE academic year, so editing comments is not allowed.',
+      )
+      return
+    }
     void (async () => {
       try {
         setSaving(true)
@@ -195,6 +225,13 @@ const IdeaDetails = () => {
 
   const removeComment = (commentId: string) => {
     if (!id) return
+    if (isAcademicYearInactive) {
+      openWarningModal(
+        'Academic year is inactive',
+        'This idea belongs to an INACTIVE academic year, so deleting comments is not allowed.',
+      )
+      return
+    }
     if (!window.confirm('Delete this comment?')) return
     void (async () => {
       try {
@@ -213,6 +250,15 @@ const IdeaDetails = () => {
   const saveEdit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!id) return
+    if (ideaEditClosed) {
+      openWarningModal(
+        isAcademicYearInactive ? 'Academic year is inactive' : 'Idea edit window is closed',
+        isAcademicYearInactive
+          ? 'This idea belongs to an INACTIVE academic year, so editing is not allowed.'
+          : 'The Closure Date of this idea’s academic year has passed, so this idea can no longer be edited.',
+      )
+      return
+    }
     void (async () => {
       try {
         setSaving(true)
@@ -220,7 +266,7 @@ const IdeaDetails = () => {
         await api.put(`/api/ideas/${id}`, {
           title: editTitle.trim(),
           description: editDescription.trim(),
-          categoryIds: editCategoryIds,
+          categoryId: editCategoryId,
           isAnonymous: editAnonymous,
         })
         setIsEditing(false)
@@ -235,6 +281,13 @@ const IdeaDetails = () => {
 
   const removeIdea = () => {
     if (!id || !canDelete) return
+    if (isAcademicYearInactive) {
+      openWarningModal(
+        'Academic year is inactive',
+        'This idea belongs to an INACTIVE academic year, so deleting is not allowed.',
+      )
+      return
+    }
     if (!window.confirm('Delete this idea?')) return
     void (async () => {
       try {
@@ -252,6 +305,13 @@ const IdeaDetails = () => {
 
   const submitIdeaReport = () => {
     if (!id || !reportReason.trim()) return
+    if (isAcademicYearInactive) {
+      openWarningModal(
+        'Academic year is inactive',
+        'This idea belongs to an INACTIVE academic year, so reporting is not allowed.',
+      )
+      return
+    }
     void (async () => {
       try {
         setReportingIdea(true)
@@ -268,6 +328,13 @@ const IdeaDetails = () => {
 
   const submitCommentReport = (commentId: string) => {
     if (!id) return
+    if (isAcademicYearInactive) {
+      openWarningModal(
+        'Academic year is inactive',
+        'This idea belongs to an INACTIVE academic year, so reporting comments is not allowed.',
+      )
+      return
+    }
     const reason = window.prompt('Reason for reporting this comment?')
     if (!reason || !reason.trim()) return
     void (async () => {
@@ -284,7 +351,9 @@ const IdeaDetails = () => {
   }
 
   const downloadAttachment = (attachment: IdeaAttachment) => {
-    const endpoint = attachment.downloadUrl || (id ? `/api/ideas/${id}/attachments/${attachment.id}/download` : '')
+    const endpoint = id
+      ? `/api/ideas/${id}/attachments/${attachment.id}/download`
+      : (attachment.downloadUrl || '')
     if (!endpoint) return
     void (async () => {
       try {
@@ -316,12 +385,31 @@ const IdeaDetails = () => {
 
   return (
     <AppShell>
+      <AlertModal
+        isOpen={Boolean(warningModal)}
+        title={warningModal?.title || ''}
+        message={warningModal?.message || ''}
+        onClose={() => setWarningModal(null)}
+      />
       <main className="mx-auto max-w-4xl space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <button className="rounded border px-3 py-1 text-sm" onClick={() => navigate('/feed')}>Back to feed</button>
           <div className="flex flex-wrap items-center gap-2">
             {canEdit ? (
-              <button className="rounded border px-3 py-1 text-sm" onClick={() => setIsEditing((v) => !v)}>
+              <button
+                className="rounded border px-3 py-1 text-sm disabled:opacity-50"
+                disabled={ideaEditClosed}
+                onClick={() => {
+                  if (ideaEditClosed) {
+                    openWarningModal(
+                      'Idea edit window is closed',
+                      'The Closure Date of this idea’s academic year has passed, so this idea can no longer be edited.',
+                    )
+                    return
+                  }
+                  setIsEditing((v) => !v)
+                }}
+              >
                 {isEditing ? 'Cancel edit' : 'Edit'}
               </button>
             ) : null}
@@ -334,6 +422,16 @@ const IdeaDetails = () => {
         </div>
 
         {error ? <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div> : null}
+        {isAcademicYearInactive ? (
+          <div className="rounded border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+            This idea belongs to an INACTIVE academic year. Interactive actions are locked.
+          </div>
+        ) : null}
+        {ideaEditClosed && !isAcademicYearInactive ? (
+          <div className="rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+            Idea editing is closed (past the Closure Date of this academic year).
+          </div>
+        ) : null}
 
         <section className="rounded-xl border bg-white p-4 shadow-sm dark:border-gray-700 dark:bg-[#111827] md:p-5">
           <div className="text-xs text-[#6b7280] dark:text-gray-400">{categoryNames}</div>
@@ -357,7 +455,7 @@ const IdeaDetails = () => {
               <button
                 type="button"
                 className="rounded bg-[#b45309] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
-                disabled={reportingIdea || !reportReason.trim()}
+                disabled={reportingIdea || !reportReason.trim() || isAcademicYearInactive}
                 onClick={submitIdeaReport}
               >
                 {reportingIdea ? 'Reporting...' : 'Report'}
@@ -367,8 +465,8 @@ const IdeaDetails = () => {
 
           <div className="mt-5 border-t pt-4">
             <div className="flex flex-wrap items-center gap-2">
-              <button className="rounded border px-3 py-1 text-sm" onClick={() => voteIdea('UP')}>👍 {idea.upVotesCount ?? 0}</button>
-              <button className="rounded border px-3 py-1 text-sm" onClick={() => voteIdea('DOWN')}>👎 {idea.downVotesCount ?? 0}</button>
+              <button className="rounded border px-3 py-1 text-sm disabled:opacity-50" disabled={isAcademicYearInactive} onClick={() => voteIdea('UP')}>👍 {idea.upVotesCount ?? 0}</button>
+              <button className="rounded border px-3 py-1 text-sm disabled:opacity-50" disabled={isAcademicYearInactive} onClick={() => voteIdea('DOWN')}>👎 {idea.downVotesCount ?? 0}</button>
               <span className="text-xs text-[#6b7280]">My vote: {idea.myVote || 'None'} • Score: {idea.score ?? idea.popularityScore ?? 0}</span>
             </div>
           </div>
@@ -398,7 +496,9 @@ const IdeaDetails = () => {
           <h2 className="text-lg font-bold">Comments ({comments.length})</h2>
           {commentClosed ? (
             <div className="mt-3 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
-              Comment window is closed (past final closure date).
+              {isAcademicYearInactive
+                ? 'Comment disabled because this idea belongs to an INACTIVE academic year.'
+                : 'Comment window is closed (past final closure date).'}
             </div>
           ) : null}
           <form className="mt-3 space-y-2" onSubmit={submitComment}>
@@ -444,11 +544,11 @@ const IdeaDetails = () => {
                 )}
                 <div className="mt-2 flex gap-3 text-xs">
                   <button className="text-primary disabled:opacity-50" onClick={() => setReplyTo(comment.id)} disabled={commentClosed}>Reply</button>
-                  <button className="text-[#b45309] disabled:opacity-50" disabled={reportingCommentId === comment.id} onClick={() => submitCommentReport(comment.id)}>
+                  <button className="text-[#b45309] disabled:opacity-50" disabled={reportingCommentId === comment.id || isAcademicYearInactive} onClick={() => submitCommentReport(comment.id)}>
                     {reportingCommentId === comment.id ? 'Reporting...' : 'Report'}
                   </button>
-                  {canManageComment ? <button className="text-[#6b7280]" onClick={() => startEditComment(comment)}>Edit</button> : null}
-                  {canManageComment ? <button className="text-red-600" onClick={() => removeComment(comment.id)}>Delete</button> : null}
+                  {canManageComment ? <button className="text-[#6b7280] disabled:opacity-50" disabled={isAcademicYearInactive} onClick={() => startEditComment(comment)}>Edit</button> : null}
+                  {canManageComment ? <button className="text-red-600 disabled:opacity-50" disabled={isAcademicYearInactive} onClick={() => removeComment(comment.id)}>Delete</button> : null}
                 </div>
               </div>
             )})}
@@ -480,12 +580,14 @@ const IdeaDetails = () => {
               <input className="h-10 w-full rounded border px-3 text-sm" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} required />
               <textarea className="w-full rounded border px-3 py-2 text-sm" rows={5} value={editDescription} onChange={(e) => setEditDescription(e.target.value)} required />
               <select
-                multiple
-                className="min-h-28 w-full rounded border px-3 py-2 text-sm"
-                value={editCategoryIds}
-                onChange={(e) => setEditCategoryIds(Array.from(e.target.selectedOptions).map((opt) => opt.value))}
+                className="h-10 w-full rounded border px-3 py-2 text-sm"
+                value={editCategoryId}
+                onChange={(e) => setEditCategoryId(e.target.value)}
                 required
               >
+                <option value="" disabled>
+                  Select a category
+                </option>
                 {categories.map((cat) => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
               </select>
               <label className="flex items-center gap-2 text-sm">
@@ -494,7 +596,7 @@ const IdeaDetails = () => {
               </label>
               <div className="flex justify-end gap-2">
                 <button type="button" className="rounded border px-4 py-2 text-sm" onClick={() => setIsEditing(false)}>Cancel</button>
-                <button type="submit" className="rounded bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-60" disabled={saving}>
+                <button type="submit" className="rounded bg-primary px-4 py-2 text-sm font-semibold text-white disabled:opacity-60" disabled={saving || ideaEditClosed}>
                   {saving ? 'Saving...' : 'Save changes'}
                 </button>
               </div>

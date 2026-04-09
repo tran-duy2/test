@@ -58,14 +58,12 @@ export class SystemConfigService {
     const normalizedPatch = {};
     const siteName = normalizeString(patch.siteName, "siteName");
     const defaultLocale = normalizeString(patch.defaultLocale, "defaultLocale");
-    const allowSelfRegistration = normalizeBoolean(patch.allowSelfRegistration, "allowSelfRegistration");
     const maintenanceMode = normalizeBoolean(patch.maintenanceMode, "maintenanceMode");
     const maxUploadFiles = normalizePositiveInteger(patch.maxUploadFiles, "maxUploadFiles", { min: 1, max: 20 });
     const maxFileSizeMb = normalizePositiveInteger(patch.maxFileSizeMb, "maxFileSizeMb", { min: 1, max: 100 });
 
     if (siteName !== undefined) normalizedPatch.siteName = siteName;
     if (defaultLocale !== undefined) normalizedPatch.defaultLocale = defaultLocale;
-    if (allowSelfRegistration !== undefined) normalizedPatch.allowSelfRegistration = allowSelfRegistration;
     if (maintenanceMode !== undefined) normalizedPatch.maintenanceMode = maintenanceMode;
     if (maxUploadFiles !== undefined) normalizedPatch.maxUploadFiles = maxUploadFiles;
     if (maxFileSizeMb !== undefined) normalizedPatch.maxFileSizeMb = maxFileSizeMb;

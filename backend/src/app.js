@@ -1,10 +1,12 @@
 import express from "express";
+import { corsMiddleware } from "./middleware/cors.middleware.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
 import { apiRateLimiter, sanitizeRequestInput } from "./middleware/security.middleware.js";
 
 function createApp({ configure } = {}) {
   const app = express();
 
+  app.use(corsMiddleware);
   app.use(express.json({ limit: "1mb" }));
   app.use(apiRateLimiter);
   app.use(sanitizeRequestInput);

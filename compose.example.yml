@@ -1,4 +1,4 @@
-name: comp1640-2
+name: COMP1640
 
 services:
   mongo:
@@ -7,14 +7,18 @@ services:
       - mongo_data:/data/db
     ports:
       - "27017:27017"
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
 
   backend:
     image: node:24-bookworm-slim
     working_dir: /app
     env_file:
       - ./backend/.env
-    environment:
-      TZ: Asia/Ho_Chi_Minh
     volumes:
       - ./backend:/app
       - backend_node_modules:/app/node_modules
@@ -22,13 +26,15 @@ services:
     ports:
       - "3000:3000"
     depends_on:
-      - mongo
-    stdin_open: true
-    tty: true
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
 
   frontend:
     image: node:24-bookworm-slim
     working_dir: /app
+    env_file:
+      - ./frontend/.env
     volumes:
       - ./frontend:/app
       - frontend_node_modules:/app/node_modules
@@ -37,8 +43,7 @@ services:
       - "5173:5173"
     depends_on:
       - backend
-    stdin_open: true
-    tty: true
+      
 
 volumes:
   frontend_node_modules:

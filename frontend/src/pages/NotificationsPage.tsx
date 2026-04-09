@@ -129,34 +129,6 @@ const NotificationsPage = () => {
   return (
     <AppShell>
       <main className="mx-auto w-full max-w-6xl px-3 py-4 md:px-6 md:py-6">
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-[#e8ebf5] bg-white px-4 py-3">
-          <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#eaf1ff] text-primary">
-              <span className="material-symbols-outlined text-[18px]">search</span>
-            </div>
-            <input
-              placeholder="Search ideas, contributors, or tags..."
-              className="w-[360px] max-w-[44vw] border-0 bg-transparent text-sm text-[#64748b] outline-none"
-            />
-          </div>
-          <div className="flex items-center gap-4">
-            <button
-              type="button"
-              className="text-xs font-semibold text-primary"
-              onClick={() => navigate('/submit')}
-            >
-              Submit Idea
-            </button>
-            <button type="button" className="text-[#64748b]">
-              <span className="material-symbols-outlined text-[18px]">notifications</span>
-            </button>
-            <button type="button" className="text-[#64748b]">
-              <span className="material-symbols-outlined text-[18px]">help</span>
-            </button>
-            <div className="h-7 w-7 rounded-full border-2 border-[#1f4ed8] bg-[#f6d6a8]" />
-          </div>
-        </div>
-
         <div className="mb-4 flex items-center justify-between">
           <div>
             <button type="button" className="text-sm font-semibold text-primary" onClick={() => navigate('/feed')}>

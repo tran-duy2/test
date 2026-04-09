@@ -94,6 +94,42 @@ function parsePositiveInteger(value, fallback) {
   return numericValue;
 }
 
+function normalizeOptionalObjectId(value, field) {
+  if (value === undefined || value === null || String(value).trim() === "") {
+    return undefined;
+  }
+  const normalized = String(value).trim();
+  if (!mongoose.isValidObjectId(normalized)) {
+    throw AppError.badRequest(`Truong ${field} khong hop le.`, { field, value }, "INVALID_IDENTIFIER");
+  }
+  return normalized;
+}
+
+function normalizeDateFilter({ fromDate, toDate } = {}) {
+  let startDate;
+  let endDate;
+  if (fromDate !== undefined && String(fromDate).trim() !== "") {
+    const parsed = new Date(String(fromDate));
+    if (Number.isNaN(parsed.getTime())) {
+      throw AppError.badRequest("Truong fromDate khong hop le.", { fromDate }, "VALIDATION_ERROR");
+    }
+    parsed.setHours(0, 0, 0, 0);
+    startDate = parsed;
+  }
+  if (toDate !== undefined && String(toDate).trim() !== "") {
+    const parsed = new Date(String(toDate));
+    if (Number.isNaN(parsed.getTime())) {
+      throw AppError.badRequest("Truong toDate khong hop le.", { toDate }, "VALIDATION_ERROR");
+    }
+    parsed.setHours(23, 59, 59, 999);
+    endDate = parsed;
+  }
+  if (startDate && endDate && startDate.getTime() > endDate.getTime()) {
+    throw AppError.badRequest("fromDate khong duoc lon hon toDate.", null, "VALIDATION_ERROR");
+  }
+  return { fromDate: startDate, toDate: endDate };
+}
+
 function toPlainObject(document) {
   if (!document) {
     return null;
@@ -140,14 +176,12 @@ export class CommentService {
     ideaRepo = defaultIdeaRepo,
     staffRepo = defaultStaffRepo,
     closureService = new ClosureService(),
-    mailerService = null,
     notificationService = null,
   } = {}) {
     this.commentRepo = commentRepo;
     this.ideaRepo = ideaRepo;
     this.staffRepo = staffRepo;
     this.closureService = closureService;
-    this.mailerService = mailerService;
     this.notificationService = notificationService;
   }
 
@@ -247,6 +281,21 @@ export class CommentService {
     return staff;
   }
 
+  async ensureIdeaAcademicYearActive(idea, action) {
+    const academicYearId = extractIdentifier(idea?.academicYearId);
+    if (!academicYearId) {
+      throw AppError.badRequest("Idea thieu academic year.", { ideaId: extractIdentifier(idea?.id ?? idea?._id) });
+    }
+    await this.closureService.ensureAcademicYearActiveOrThrow(academicYearId, {
+      message: "Academic year cua idea nay dang INACTIVE, khong cho phep tuong tac comment.",
+      code: ERROR_CODES.ACADEMIC_YEAR_INACTIVE,
+      details: {
+        ideaId: extractIdentifier(idea?.id ?? idea?._id),
+        action,
+      },
+    });
+  }
+
   async createComment(ideaId, payload = {}, actor = null) {
     const normalizedIdeaId = normalizeIdeaId(ideaId);
     const actorId = normalizeActorId(actor);
@@ -254,6 +303,7 @@ export class CommentService {
     const content = normalizeRequiredText(payload.content, "content", { maxLength: CONTENT_MAX_LENGTH });
     const isAnonymous = normalizeBoolean(payload.isAnonymous, "isAnonymous", false);
     const parentCommentId = payload.parentCommentId ? normalizeCommentId(payload.parentCommentId) : null;
+    await this.ensureIdeaAcademicYearActive(idea, "CREATE_COMMENT");
     const academicYearId = extractIdentifier(idea.academicYearId);
     const commentWindow = await this.closureService.getCommentWindowForAcademicYearOrThrow(academicYearId);
 
@@ -300,6 +350,8 @@ export class CommentService {
     if (!comment || extractIdentifier(comment.ideaId) !== normalizedIdeaId) {
       throw AppError.notFound("Khong tim thay comment.", { id: commentId }, "COMMENT_NOT_FOUND");
     }
+    const idea = await this.ensureIdeaExists(normalizedIdeaId);
+    await this.ensureIdeaAcademicYearActive(idea, "UPDATE_COMMENT");
 
     const role = String(actor?.role || "").trim();
     const canManageAny = role === "ADMIN" || role === "QA_MANAGER";
@@ -321,6 +373,8 @@ export class CommentService {
     if (!comment || extractIdentifier(comment.ideaId) !== normalizedIdeaId) {
       throw AppError.notFound("Khong tim thay comment.", { id: commentId }, "COMMENT_NOT_FOUND");
     }
+    const idea = await this.ensureIdeaExists(normalizedIdeaId);
+    await this.ensureIdeaAcademicYearActive(idea, "DELETE_COMMENT");
 
     const role = String(actor?.role || "").trim();
     const canManageAny = role === "ADMIN" || role === "QA_MANAGER";
@@ -363,13 +417,28 @@ export class CommentService {
 
     const requestedLimit = parsePositiveInteger(query.limit, DEFAULT_LATEST_LIMIT);
     const limit = Math.min(requestedLimit, MAX_LIMIT);
+    const categoryId = normalizeOptionalObjectId(query.categoryId, "categoryId");
+    const departmentId = normalizeOptionalObjectId(query.departmentId, "departmentId");
+    const academicYearId = normalizeOptionalObjectId(query.academicYearId, "academicYearId");
+    const { fromDate, toDate } = normalizeDateFilter(query);
 
     const [items, total] = await Promise.all([
       this.commentRepo.findLatest({
         limit,
         sort: { createdAt: -1, _id: -1 },
+        categoryId,
+        departmentId,
+        academicYearId,
+        fromDate,
+        toDate,
       }),
-      this.commentRepo.countAll(),
+      this.commentRepo.countLatest({
+        categoryId,
+        departmentId,
+        academicYearId,
+        fromDate,
+        toDate,
+      }),
     ]);
 
     return {
@@ -382,10 +451,6 @@ export class CommentService {
   }
 
   async notifyIdeaAuthorForNewComment({ idea, commenterId, comment }) {
-    if (!this.mailerService) {
-      return;
-    }
-
     const ideaAuthorId = extractIdentifier(idea?.authorId);
     if (!ideaAuthorId || ideaAuthorId === String(commenterId)) {
       return;
@@ -393,40 +458,21 @@ export class CommentService {
 
     try {
       const author = await this.staffRepo.findById(ideaAuthorId);
-      if (!author?.email) {
+      if (!author || !this.notificationService) {
         return;
       }
 
       const ideaId = extractIdentifier(idea?.id ?? idea?._id);
-      const subject = `[UniIdeas] New comment on your idea`;
-      const text = [
-        `Hello ${author.displayName || "Staff"},`,
-        "",
-        `A new comment was posted on your idea: ${idea?.title || "(No title)"}`,
-        `Idea ID: ${ideaId}`,
-        "",
-        "Comment preview:",
-        String(comment?.content || "").slice(0, 280),
-      ].join("\n");
-
-      await this.mailerService.sendMail({
-        to: author.email,
-        subject,
-        text,
+      await this.notificationService.notifyUser({
+        recipientId: author.id ?? author._id,
+        type: "IDEA_COMMENTED",
+        title: "New comment on your idea",
+        message: `New comment on "${idea?.title || "(No title)"}"`,
+        link: ideaId ? `/ideas/${ideaId}` : null,
+        meta: { ideaId, commentId: extractIdentifier(comment?.id ?? comment?._id) },
       });
-
-      if (this.notificationService) {
-        await this.notificationService.notifyUser({
-          recipientId: author.id ?? author._id,
-          type: "IDEA_COMMENTED",
-          title: "New comment on your idea",
-          message: `New comment on "${idea?.title || "(No title)"}"`,
-          link: ideaId ? `/ideas/${ideaId}` : null,
-          meta: { ideaId, commentId: extractIdentifier(comment?.id ?? comment?._id) },
-        });
-      }
     } catch (error) {
-      console.error("Failed to send comment notification email:", error);
+      console.error("Failed to create comment notification:", error);
     }
   }
 }

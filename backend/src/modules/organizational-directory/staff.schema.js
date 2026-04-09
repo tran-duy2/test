@@ -8,8 +8,6 @@ const StaffSchema = new mongoose.Schema(
     role: { type: String, required: true, enum: ["ADMIN", "QA_MANAGER", "QA_COORDINATOR", "STAFF"], index: true },
     departmentId: { type: mongoose.Schema.Types.ObjectId, ref: "Department", default: null, index: true },
     status: { type: String, enum: ["ACTIVE", "DISABLED"], default: "ACTIVE", index: true },
-    resetPasswordTokenHash: { type: String, default: null, select: false },
-    resetPasswordExpiresAt: { type: Date, default: null, select: false },
   },
   { timestamps: true, versionKey: false }
 );

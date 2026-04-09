@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
-import { clearAuthSession, getAuthUser } from '../utils/auth'
+import AppShell from '../components/AppShell'
 
 type DepartmentIdeaStat = {
   departmentId: string
@@ -41,17 +41,8 @@ type UserContribution = {
   ideasCount: number
 }
 
-type NotificationItem = {
-  id: string
-  title: string
-  message: string
-  link?: string | null
-  isRead: boolean
-}
-
 const AnalyticsDashboard = () => {
   const navigate = useNavigate()
-  const user = getAuthUser()
 
   const [departmentStats, setDepartmentStats] = useState<DepartmentIdeaStat[]>([])
   const [categoryStats, setCategoryStats] = useState<CategoryIdeaStat[]>([])
@@ -61,30 +52,6 @@ const AnalyticsDashboard = () => {
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedDays, setSelectedDays] = useState<7 | 14 | 30>(14)
   const [loading, setLoading] = useState(true)
-  const [showNotifications, setShowNotifications] = useState(false)
-  const [notifications, setNotifications] = useState<NotificationItem[]>([])
-  const [unreadCount, setUnreadCount] = useState(0)
-  const [showHelp, setShowHelp] = useState(false)
-  const [showProfileMenu, setShowProfileMenu] = useState(false)
-
-  const downloadCsv = (filename: string, rows: Array<Record<string, string | number | null | undefined>>) => {
-    const headers = rows.length > 0 ? Object.keys(rows[0]) : []
-    const escapeCell = (value: string | number | null | undefined) => {
-      const raw = value == null ? '' : String(value)
-      if (raw.includes(',') || raw.includes('"') || raw.includes('\n')) {
-        return `"${raw.replace(/"/g, '""')}"`
-      }
-      return raw
-    }
-    const lines = [headers.join(','), ...rows.map((row) => headers.map((header) => escapeCell(row[header])).join(','))]
-    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = filename
-    a.click()
-    URL.revokeObjectURL(url)
-  }
 
   useEffect(() => {
     void (async () => {
@@ -113,24 +80,6 @@ const AnalyticsDashboard = () => {
       }
     })()
   }, [selectedDays])
-
-  const loadNotifications = async () => {
-    try {
-      const [countRes, listRes] = await Promise.all([
-        api.get<{ data: { unreadCount: number } }>('/api/notifications/unread-count'),
-        api.get<{ data: NotificationItem[] }>('/api/notifications?limit=6'),
-      ])
-      setUnreadCount(Number(countRes?.data?.unreadCount ?? 0))
-      setNotifications(Array.isArray(listRes?.data) ? listRes.data : [])
-    } catch {
-      setUnreadCount(0)
-      setNotifications([])
-    }
-  }
-
-  useEffect(() => {
-    void loadNotifications()
-  }, [])
 
   const totalIdeas = useMemo(() => departmentStats.reduce((sum, item) => sum + item.ideasCount, 0), [departmentStats])
   const normalizedSearch = searchQuery.trim().toLowerCase()
@@ -198,85 +147,11 @@ const AnalyticsDashboard = () => {
     return d
   }, [activity, activityMax])
 
-  const openNotification = (item: NotificationItem) => {
-    void (async () => {
-      try {
-        if (!item.isRead) {
-          await api.patch(`/api/notifications/${item.id}/read`, {})
-        }
-      } catch {
-        // ignore
-      } finally {
-        await loadNotifications()
-        setShowNotifications(false)
-        if (item.link) navigate(item.link)
-      }
-    })()
-  }
-
   return (
-    <div className="flex min-h-screen bg-[#f3f2fb] text-[#1f2d5a]">
-      <aside className="hidden w-[240px] flex-none flex-col border-r border-[#e4e7f2] bg-[#eef0fb] p-4 md:flex">
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-white">
-            <span className="material-symbols-outlined">lightbulb</span>
-          </div>
-          <div>
-            <p className="text-xl font-extrabold leading-[1.1] text-[#263059]">UniIdeas</p>
-            <p className="text-xs text-[#6f7ba3]">Idea Management</p>
-          </div>
-        </div>
-
-        <nav className="mt-8 space-y-1.5 text-sm">
-          {[
-            { label: 'Idea Feed', icon: 'overview', to: '/feed' },
-            { label: 'Submit Idea', icon: 'add_circle', to: '/submit' },
-            { label: 'My Profile', icon: 'person', to: '/profile' },
-            { label: 'Notifications', icon: 'notifications', to: '/notifications' },
-            { label: 'Analytics', icon: 'analytics', to: '/analytics', active: true },
-            { label: 'Admin Config', icon: 'settings', to: '/admin/config' },
-          ].map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left ${
-                item.active ? 'bg-white text-primary shadow-sm' : 'text-[#475569] hover:bg-white/70'
-              }`}
-              onClick={() => navigate(item.to)}
-            >
-              <span className="material-symbols-outlined text-[20px]">{item.icon}</span>
-              <span className="font-semibold">{item.label}</span>
-            </button>
-          ))}
-        </nav>
-
-        <div className="mt-auto space-y-2">
-          <button
-            type="button"
-            className="w-full rounded-2xl bg-gradient-to-r from-primary to-[#6d8ff8] px-4 py-2.5 text-sm font-bold text-white shadow-lg"
-            onClick={() => navigate('/submit')}
-          >
-            + Submit New Idea
-          </button>
-          <button type="button" className="flex items-center gap-2 px-3 py-1.5 text-sm text-[#64748b]">
-            <span className="material-symbols-outlined text-[18px]">help</span> Support
-          </button>
-          <button
-            type="button"
-            className="flex items-center gap-2 px-3 py-1.5 text-sm text-[#64748b]"
-            onClick={() => {
-              clearAuthSession()
-              navigate('/login')
-            }}
-          >
-            <span className="material-symbols-outlined text-[18px]">logout</span> Logout
-          </button>
-        </div>
-      </aside>
-
-      <main className="flex-1 px-4 py-4 md:px-6 md:py-5">
+    <AppShell>
+      <main className="mx-auto w-full max-w-[1320px] px-3 py-4 md:px-5 md:py-5">
         <div className="mb-4 flex items-center justify-between rounded-2xl bg-transparent">
-          <div className="flex h-10 w-[420px] max-w-[50vw] items-center gap-2 rounded-full bg-[#ececff] px-4">
+          <div className="flex h-10 w-[360px] max-w-[45vw] items-center gap-2 rounded-full bg-[#ececff] px-4">
             <span className="material-symbols-outlined text-[#6b7280]">search</span>
             <input
               placeholder="Search analytics, ideas, or users..."
@@ -285,95 +160,7 @@ const AnalyticsDashboard = () => {
               className="w-full border-0 bg-transparent text-xs outline-none ring-0 placeholder:text-[#9ca3af] focus:border-0 focus:outline-none focus:ring-0"
             />
           </div>
-          <div className="flex items-center gap-5">
-            <div className="relative">
-              <button
-                type="button"
-                className="relative text-[#64748b]"
-                onClick={() => {
-                  setShowNotifications((prev) => !prev)
-                  setShowHelp(false)
-                  setShowProfileMenu(false)
-                }}
-              >
-                <span className="material-symbols-outlined">notifications</span>
-                {unreadCount > 0 ? <span className="absolute -right-1 -top-1 rounded-full bg-red-500 px-1 text-[10px] text-white">{unreadCount}</span> : null}
-              </button>
-              {showNotifications ? (
-                <div className="absolute right-0 top-8 z-20 w-72 rounded-xl border border-[#e5e7eb] bg-white p-2 shadow-lg">
-                  <div className="mb-2 flex items-center justify-between px-2">
-                    <span className="text-xs font-semibold text-[#6b7280]">Notifications</span>
-                    <button type="button" className="text-xs text-primary" onClick={() => navigate('/notifications')}>View all</button>
-                  </div>
-                  <div className="max-h-64 overflow-y-auto">
-                    {notifications.length === 0 ? (
-                      <div className="px-2 py-3 text-xs text-[#6b7280]">No notifications.</div>
-                    ) : notifications.map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={`mb-1 w-full rounded-lg px-2 py-2 text-left text-xs ${item.isRead ? 'bg-white text-[#6b7280]' : 'bg-[#eef4ff] text-[#1d4ed8]'}`}
-                        onClick={() => openNotification(item)}
-                      >
-                        <div className="font-semibold">{item.title}</div>
-                        <div className="line-clamp-2">{item.message}</div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-            </div>
-            <div className="relative">
-              <button
-                type="button"
-                className="text-[#64748b]"
-                onClick={() => {
-                  setShowHelp((prev) => !prev)
-                  setShowNotifications(false)
-                  setShowProfileMenu(false)
-                }}
-              >
-                <span className="material-symbols-outlined">help</span>
-              </button>
-              {showHelp ? (
-                <div className="absolute right-0 top-8 z-20 w-64 rounded-xl border border-[#e5e7eb] bg-white p-3 text-xs text-[#475569] shadow-lg">
-                  <p className="font-semibold text-[#1f2d5a]">Analytics Help</p>
-                  <p className="mt-1">Use search to filter cards. Click Export CSV to download datasets.</p>
-                </div>
-              ) : null}
-            </div>
-            <div className="h-10 w-px bg-[#d6daea]" />
-            <div className="text-right">
-              <p className="text-sm font-bold leading-tight">{user?.displayName || 'Alex Rivera'}</p>
-              <p className="text-[10px] font-semibold text-[#6b7280]">{user?.role || 'ADMIN'}</p>
-            </div>
-            <div className="relative">
-              <button
-                type="button"
-                className="h-9 w-9 rounded-full border-2 border-[#1f4ed8] bg-[#f5cfa1]"
-                onClick={() => {
-                  setShowProfileMenu((prev) => !prev)
-                  setShowNotifications(false)
-                  setShowHelp(false)
-                }}
-              />
-              {showProfileMenu ? (
-                <div className="absolute right-0 top-10 z-20 w-40 rounded-xl border border-[#e5e7eb] bg-white p-1 shadow-lg">
-                  <button type="button" className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-[#f3f4f6]" onClick={() => navigate('/profile')}>My Profile</button>
-                  <button
-                    type="button"
-                    className="w-full rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50"
-                    onClick={() => {
-                      clearAuthSession()
-                      navigate('/login')
-                    }}
-                  >
-                    Logout
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          </div>
+          <div />
         </div>
 
         <div className="flex items-start justify-between gap-3">
@@ -401,26 +188,26 @@ const AnalyticsDashboard = () => {
         {loading ? <div className="mt-4 rounded-xl border border-[#e2e5ef] bg-white p-4 text-sm text-[#6b7280]">Loading analytics...</div> : null}
 
         <section className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
-          <article className="rounded-2xl bg-white p-4 shadow-sm">
+          <article className="rounded-2xl bg-white p-3.5 shadow-sm">
             <p className="text-[11px] font-semibold uppercase tracking-widest text-[#7a86a8]">Total Ideas</p>
             <p className="mt-2 text-2xl font-extrabold leading-none">{totalIdeas}</p>
             <div className="mt-3 inline-flex rounded-full bg-[#e3f6ec] px-2.5 py-1 text-xs font-bold text-[#059669]">+12%</div>
           </article>
-          <article className="rounded-2xl bg-white p-4 shadow-sm">
+          <article className="rounded-2xl bg-white p-3.5 shadow-sm">
             <p className="text-[11px] font-semibold uppercase tracking-widest text-[#7a86a8]">Top Category</p>
             <p className="mt-2 text-xl font-extrabold leading-none">{topCategory?.categoryName || '-'}</p>
             <p className="mt-1 text-sm font-semibold text-primary">{topCategory ? `${topCategory.ideasCount} ideas submitted` : ''}</p>
           </article>
-          <article className="rounded-2xl bg-white p-4 shadow-sm">
+          <article className="rounded-2xl bg-white p-3.5 shadow-sm">
             <p className="text-[11px] font-semibold uppercase tracking-widest text-[#7a86a8]">Total Contributors</p>
             <p className="mt-2 text-2xl font-extrabold leading-none">{filteredContributions.length}</p>
           </article>
         </section>
 
-        <section className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+        <section className="mt-4 rounded-2xl bg-white p-3.5 shadow-sm">
           <h2 className="text-lg font-bold">Activity Over Time</h2>
           <p className="text-sm text-[#617090]">Daily idea submission volume</p>
-          <div className="mt-3 h-[220px] w-full overflow-hidden rounded-xl bg-[#f8f9ff] p-2">
+          <div className="mt-3 h-[200px] w-full overflow-hidden rounded-xl bg-[#f8f9ff] p-2">
             <svg viewBox="0 0 1000 360" className="h-full w-full">
               <defs>
                 <linearGradient id="fillBlue" x1="0" x2="0" y1="0" y2="1">
@@ -437,8 +224,8 @@ const AnalyticsDashboard = () => {
           </div>
         </section>
 
-        <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <article className="rounded-2xl bg-white p-4 shadow-sm">
+        <section className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <article className="rounded-2xl bg-white p-3.5 shadow-sm">
             <h2 className="text-lg font-bold">Ideas by Department</h2>
             <div className="mt-4 space-y-3">
               {depChartData.length === 0 ? <p className="text-[#6b7280]">No data.</p> : depChartData.map((item) => (
@@ -454,11 +241,11 @@ const AnalyticsDashboard = () => {
               ))}
             </div>
           </article>
-          <article className="rounded-2xl bg-white p-4 shadow-sm">
+          <article className="rounded-2xl bg-white p-3.5 shadow-sm">
             <h2 className="text-lg font-bold">Innovation Categories</h2>
             <div className="mt-4 grid grid-cols-2 gap-3">
               {filteredCategoryStats.slice(0, 4).map((item) => (
-                <div key={item.categoryId} className="rounded-2xl bg-[#ececff] p-4">
+                <div key={item.categoryId} className="rounded-2xl bg-[#ececff] p-3">
                   <p className="text-xs font-bold">{item.categoryName}</p>
                   <p className="text-sm text-[#566188]">{item.ideasCount} ideas</p>
                 </div>
@@ -467,29 +254,10 @@ const AnalyticsDashboard = () => {
           </article>
         </section>
 
-        <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <article className="rounded-2xl bg-white p-4 shadow-sm">
+        <section className="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <article className="rounded-2xl bg-white p-3.5 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-bold">Top Ideas</h2>
-              <button
-                className="rounded-lg border border-[#d7dcec] px-3 py-1 text-sm text-[#374151] hover:bg-[#f3f4f6]"
-                onClick={() =>
-                  downloadCsv(
-                    'top-ideas.csv',
-                    topIdeas.map((item) => ({
-                      title: item.title,
-                      score: item.score,
-                      upVotesCount: item.upVotesCount,
-                      downVotesCount: item.downVotesCount,
-                      viewCount: item.viewCount,
-                      authorName: item.authorName ?? '',
-                      departmentName: item.departmentName ?? '',
-                    }))
-                  )
-                }
-              >
-                Export CSV
-              </button>
             </div>
             <div className="space-y-2">
               {filteredTopIdeas.length === 0 ? <p className="text-sm text-[#6b7280]">No ideas yet.</p> : filteredTopIdeas.map((idea) => (
@@ -501,7 +269,7 @@ const AnalyticsDashboard = () => {
             </div>
           </article>
 
-          <article className="rounded-2xl bg-white p-4 shadow-sm">
+          <article className="rounded-2xl bg-white p-3.5 shadow-sm">
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-bold">User Contributions</h2>
               <span className="rounded-full bg-[#ecf1ff] px-3 py-1 text-sm font-semibold text-primary">{filteredContributions.length} users</span>
@@ -517,31 +285,20 @@ const AnalyticsDashboard = () => {
           </article>
         </section>
 
-        <section className="mt-4 rounded-2xl bg-white p-4 shadow-sm">
+        <section className="mt-4 rounded-2xl bg-white p-3.5 shadow-sm">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold">Export Data</h2>
             <button
               className="rounded-lg border border-[#d7dcec] px-3 py-1 text-sm text-[#374151] hover:bg-[#f3f4f6]"
-              onClick={() =>
-                downloadCsv(
-                  'user-contributions.csv',
-                  filteredContributions.map((item) => ({
-                    displayName: item.displayName,
-                    email: item.email ?? '',
-                    role: item.role ?? '',
-                    departmentName: item.departmentName ?? '',
-                    ideasCount: item.ideasCount,
-                  }))
-                )
-              }
+              onClick={() => navigate('/reports/export')}
             >
-              Export CSV
+              Open Export Center
             </button>
           </div>
-          <p className="mt-2 text-sm text-[#6b7280]">Download contributor dataset in CSV format.</p>
+          <p className="mt-2 text-sm text-[#6b7280]">System exports are handled by backend APIs at the Export Center.</p>
         </section>
       </main>
-    </div>
+    </AppShell>
   )
 }
 

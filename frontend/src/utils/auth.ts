@@ -4,6 +4,7 @@ export type AuthUser = {
   displayName: string
   role: 'ADMIN' | 'QA_MANAGER' | 'QA_COORDINATOR' | 'STAFF'
   departmentId?: string | null
+  departmentName?: string | null
   status?: 'ACTIVE' | 'DISABLED'
 }
 
@@ -33,4 +34,3 @@ export function clearAuthSession() {
   localStorage.removeItem(ACCESS_TOKEN_KEY)
   localStorage.removeItem(AUTH_USER_KEY)
 }
-

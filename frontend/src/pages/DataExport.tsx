@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api } from '../services/api'
 import AppShell from '../components/AppShell'
+import { getAuthUser } from '../utils/auth'
 
 type AcademicYear = {
   id: string
@@ -9,8 +10,25 @@ type AcademicYear = {
   finalClosureDate: string
 }
 
+type AcademicYearOption = {
+  id: string
+  name: string
+  isActive?: boolean
+  closureDate?: string
+}
+
+type FeedFiltersResponse = {
+  data?: {
+    academicYears?: AcademicYearOption[]
+  }
+}
+
 const DataExport = () => {
+  const authUser = getAuthUser()
+  const isAdmin = authUser?.role === 'ADMIN'
   const [activeYear, setActiveYear] = useState<AcademicYear | null>(null)
+  const [academicYears, setAcademicYears] = useState<AcademicYearOption[]>([])
+  const [selectedAcademicYearId, setSelectedAcademicYearId] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [downloading, setDownloading] = useState<'ideas' | 'comments' | 'users' | 'zip' | null>(null)
@@ -20,8 +38,17 @@ const DataExport = () => {
       setLoading(true)
       setError(null)
       try {
-        const res = await api.get<{ data: AcademicYear }>('/api/governance/academic-years/active')
-        setActiveYear(res?.data ?? null)
+        const [activeYearRes, filterRes] = await Promise.all([
+          api.get<{ data: AcademicYear }>('/api/governance/academic-years/active'),
+          api.get<FeedFiltersResponse>('/api/ideas/filters'),
+        ])
+        const fetchedActiveYear = activeYearRes?.data ?? null
+        const fetchedAcademicYears = Array.isArray(filterRes?.data?.academicYears) ? filterRes.data.academicYears : []
+        setActiveYear(fetchedActiveYear)
+        setAcademicYears(fetchedAcademicYears)
+
+        const defaultAcademicYearId = fetchedActiveYear?.id || fetchedAcademicYears[0]?.id || ''
+        setSelectedAcademicYearId(defaultAcademicYearId)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to load academic year')
       } finally {
@@ -31,9 +58,16 @@ const DataExport = () => {
   }, [])
 
   const exportEnabled = useMemo(() => {
+    if (!selectedAcademicYearId) return false
+    if (isAdmin) return true
+    if (selectedAcademicYearId !== activeYear?.id) return true
     if (!activeYear?.finalClosureDate) return false
     return Date.now() > new Date(activeYear.finalClosureDate).getTime()
-  }, [activeYear])
+  }, [activeYear, isAdmin, selectedAcademicYearId])
+
+  const selectedAcademicYear = useMemo(() => {
+    return academicYears.find((item) => item.id === selectedAcademicYearId) ?? null
+  }, [academicYears, selectedAcademicYearId])
 
   const formatDate = (value?: string) => {
     if (!value) return '-'
@@ -43,7 +77,7 @@ const DataExport = () => {
   }
 
   const downloadFile = (kind: 'ideas' | 'comments' | 'users' | 'zip') => {
-    if (!activeYear?.id) return
+    if (!selectedAcademicYearId) return
 
     void (async () => {
       setDownloading(kind)
@@ -51,37 +85,24 @@ const DataExport = () => {
       try {
         const endpoint =
           kind === 'ideas'
-            ? `/api/export/academic-years/${activeYear.id}/ideas.csv`
+            ? `/api/export/academic-years/${selectedAcademicYearId}/ideas.csv`
             : kind === 'comments'
-              ? `/api/export/academic-years/${activeYear.id}/comments.csv`
-              : kind === 'users'
-                ? `/api/export/academic-years/${activeYear.id}/users.csv`
-            : `/api/export/academic-years/${activeYear.id}/documents.zip`
+              ? `/api/export/academic-years/${selectedAcademicYearId}/comments.csv`
+            : kind === 'users'
+                ? `/api/export/academic-years/${selectedAcademicYearId}/users.csv`
+                : `/api/export/academic-years/${selectedAcademicYearId}/documents.zip`
 
-        const token = localStorage.getItem('accessToken')
-        const response = await fetch(endpoint, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {},
-        })
-        if (!response.ok) {
-          throw new Error(`Export failed (${response.status})`)
-        }
-
-        const blob = await response.blob()
-        const url = window.URL.createObjectURL(blob)
-        const link = document.createElement('a')
-        link.href = url
-        link.download =
+        const selectedAcademicYearName = selectedAcademicYear?.name || selectedAcademicYearId
+        const fallbackFilename =
           kind === 'ideas'
-            ? `ideas-${activeYear.name}.csv`
+            ? `ideas-${selectedAcademicYearName}.csv`
             : kind === 'comments'
-              ? `comments-${activeYear.name}.csv`
+              ? `comments-${selectedAcademicYearName}.csv`
               : kind === 'users'
-                ? `users-${activeYear.name}.csv`
-                : `documents-${activeYear.name}.zip`
-        document.body.appendChild(link)
-        link.click()
-        link.remove()
-        window.URL.revokeObjectURL(url)
+                ? `users-${selectedAcademicYearName}.csv`
+                : `documents-${selectedAcademicYearName}.zip`
+
+        await api.downloadFile(endpoint, fallbackFilename)
       } catch (err) {
         setError(err instanceof Error ? err.message : 'Failed to export')
       } finally {
@@ -114,15 +135,44 @@ const DataExport = () => {
               >
                 <span className="material-symbols-outlined text-[16px]">{exportEnabled ? 'check' : 'schedule'}</span>
               </span>
-              <span>STATUS: {exportEnabled ? 'EXPORT ENABLED' : 'WAITING FOR FINAL CLOSURE DATE'}</span>
+              <span>
+                STATUS:{' '}
+                {exportEnabled
+                  ? isAdmin
+                    ? 'EXPORT ENABLED (ADMIN OVERRIDE)'
+                    : 'EXPORT ENABLED'
+                  : 'WAITING FOR FINAL CLOSURE DATE'}
+              </span>
             </div>
             <p className="text-[13px]">
               Active year: <span className="font-semibold">{activeYear?.name || '-'}</span> | Final closure:{' '}
               <span className="font-semibold">{formatDate(activeYear?.finalClosureDate)}</span>
             </p>
             <p className="mt-1 text-[12px] text-[#4b5563]">
-              Exports are enabled only after the final closure date.
+              {isAdmin
+                ? 'Admin can export immediately without waiting for the final closure date.'
+                : 'For the selected active year, export is available only after the final closure date. Other years are validated by backend rules.'}
             </p>
+          </div>
+          <div className="w-full md:w-[320px]">
+            <label htmlFor="export-academic-year" className="mb-1 block text-[12px] font-semibold text-[#334155]">
+              Academic year
+            </label>
+            <select
+              id="export-academic-year"
+              className="h-10 w-full rounded-lg border border-[#d1d5db] bg-white px-3 text-sm text-[#111318]"
+              value={selectedAcademicYearId}
+              onChange={(e) => setSelectedAcademicYearId(e.target.value)}
+              disabled={loading || downloading !== null}
+            >
+              <option value="">Select academic year</option>
+              {academicYears.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                  {item.isActive ? ' (Active)' : ''}
+                </option>
+              ))}
+            </select>
           </div>
         </section>
 
@@ -136,7 +186,7 @@ const DataExport = () => {
               Export all ideas in CSV format for transfer and audit.
             </p>
             <button
-              disabled={!exportEnabled || !activeYear || downloading !== null}
+              disabled={!exportEnabled || !selectedAcademicYearId || downloading !== null}
               onClick={() => downloadFile('ideas')}
               className="mt-4 flex h-10 w-full items-center justify-center rounded-lg bg-primary text-[13px] font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
             >
@@ -151,7 +201,7 @@ const DataExport = () => {
               Export all comments in CSV format after final closure date.
             </p>
             <button
-              disabled={!exportEnabled || !activeYear || downloading !== null}
+              disabled={!exportEnabled || !selectedAcademicYearId || downloading !== null}
               onClick={() => downloadFile('comments')}
               className="mt-4 flex h-10 w-full items-center justify-center rounded-lg bg-primary text-[13px] font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
             >
@@ -166,7 +216,7 @@ const DataExport = () => {
               Export all users (staff accounts) in CSV format.
             </p>
             <button
-              disabled={!exportEnabled || !activeYear || downloading !== null}
+              disabled={!exportEnabled || !selectedAcademicYearId || downloading !== null}
               onClick={() => downloadFile('users')}
               className="mt-4 flex h-10 w-full items-center justify-center rounded-lg bg-primary text-[13px] font-semibold text-white shadow-sm hover:bg-blue-700 disabled:opacity-50"
             >
@@ -181,7 +231,7 @@ const DataExport = () => {
               Download all uploaded attachments in ZIP format.
             </p>
             <button
-              disabled={!exportEnabled || !activeYear || downloading !== null}
+              disabled={!exportEnabled || !selectedAcademicYearId || downloading !== null}
               onClick={() => downloadFile('zip')}
               className="mt-4 flex h-10 w-full items-center justify-center rounded-lg border border-[#2563eb] bg-[#eef2ff] text-[13px] font-semibold text-[#2563eb] hover:bg-[#dbeafe] disabled:opacity-50"
             >
@@ -196,4 +246,3 @@ const DataExport = () => {
 }
 
 export default DataExport
-

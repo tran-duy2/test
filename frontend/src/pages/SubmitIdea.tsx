@@ -39,7 +39,7 @@ const SubmitIdea = ({ onCancel, onAgree }: SubmitIdeaProps) => {
       try {
         if (!termsStatus?.hasConsented) {
           if (!agree) {
-            setError('Bạn phải tick "I agree" để tiếp tục.')
+            setError('You must check "I agree" to continue.')
             return
           }
           await api.post('/api/terms-consent/accept', { version: 'v1' })
@@ -103,4 +103,3 @@ const SubmitIdea = ({ onCancel, onAgree }: SubmitIdeaProps) => {
 }
 
 export default SubmitIdea
-

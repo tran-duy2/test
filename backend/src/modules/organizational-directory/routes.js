@@ -34,7 +34,9 @@ function createOrganizationalDirectoryRouter({ departmentController, staffContro
   router.get("/departments", requireAnyRole(["ADMIN", "QA_MANAGER"]), departmentController.list);
   router.post("/departments", requireRole("ADMIN"), departmentController.create);
   router.patch("/departments/:id", requireRole("ADMIN"), departmentController.update);
+  router.patch("/departments/:id/activate", requireRole("ADMIN"), departmentController.activate);
   router.patch("/departments/:id/deactivate", requireRole("ADMIN"), departmentController.deactivate);
+  router.post("/departments/:id/coordinator", requireRole("ADMIN"), departmentController.assignCoordinator);
   router.delete("/departments/:id", requireRole("ADMIN"), departmentController.remove);
 
   router.get("/staff", requireRole("ADMIN"), staffController.list);

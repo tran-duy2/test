@@ -34,5 +34,7 @@ npm run preview
 
 Tạo file `.env` từ `.env.example` và cấu hình:
 
-- `VITE_API_URL`: URL của backend API (mặc định: http://localhost:4000)
+- `FRONTEND_PORT`: cổng chạy Vite dev server và preview
+- `VITE_API_URL`: URL của backend API dùng trong browser fetch và build client
+- `VITE_DEV_PROXY_TARGET`: URL backend cho Vite dev proxy khi gọi `/api` ở local
 - `VITE_APP_TITLE`: Tiêu đề ứng dụng

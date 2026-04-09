@@ -11,6 +11,7 @@ function createIdeasRouter({ ideaController, termsConsentService, reportControll
   router.use(authenticateAccessToken);
 
   router.get("/ideas", ideaController.listGlobalIdeas);
+  router.get("/ideas/mine", requireAnyRole(["STAFF"]), ideaController.listMyIdeas);
   router.get(
     "/ideas/latest",
     requireAnyRole(["ADMIN", "STAFF", "QA_COORDINATOR", "QA_MANAGER"]),
@@ -26,7 +27,7 @@ function createIdeasRouter({ ideaController, termsConsentService, reportControll
 
   router.post(
     "/ideas",
-    requireAnyRole(["ADMIN", "STAFF", "QA_COORDINATOR", "QA_MANAGER"]),
+    requireAnyRole(["STAFF", "QA_COORDINATOR", "QA_MANAGER"]),
     requireTermsConsent,
     ideaAttachmentUploadMiddleware,
     ideaController.submit

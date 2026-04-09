@@ -27,11 +27,41 @@ function extractIdentifier(value) {
     return null;
   }
 
+  if (value instanceof mongoose.Types.ObjectId) {
+    return value.toString();
+  }
+
+  if (Buffer.isBuffer(value)) {
+    if (value.length === 12) {
+      return new mongoose.Types.ObjectId(value).toString();
+    }
+    return value.toString("hex");
+  }
+
   if (typeof value === "object" && value.id) {
     return String(value.id);
   }
   if (typeof value === "object" && value._id) {
     return String(value._id);
+  }
+  if (typeof value === "object" && typeof value.toHexString === "function") {
+    return value.toHexString();
+  }
+  if (typeof value === "object" && typeof value.$oid === "string") {
+    return value.$oid;
+  }
+  if (typeof value === "object" && value.buffer) {
+    try {
+      const normalizedBuffer = Buffer.isBuffer(value.buffer)
+        ? value.buffer
+        : Buffer.from(value.buffer);
+      if (normalizedBuffer.length === 12) {
+        return new mongoose.Types.ObjectId(normalizedBuffer).toString();
+      }
+      return normalizedBuffer.toString("hex");
+    } catch {
+      // fallback below
+    }
   }
 
   return String(value);
@@ -60,6 +90,19 @@ function sanitizeZipEntryName(name) {
   return sanitized || "attachment";
 }
 
+function readRefField(value, fieldName, fallback = "") {
+  if (!value) {
+    return fallback;
+  }
+  if (typeof value === "object") {
+    const direct = value[fieldName];
+    if (direct !== undefined && direct !== null) {
+      return String(direct);
+    }
+  }
+  return fallback;
+}
+
 export class ExportService {
   constructor({
     ideaRepo = defaultIdeaRepo,
@@ -81,10 +124,15 @@ export class ExportService {
     this.closureService = closureService;
   }
 
-  async ensureExportAllowed(academicYearId) {
+  async ensureExportAllowed(academicYearId, actor = null) {
     const academicYear = await this.academicYearRepo.findById(academicYearId);
     if (!academicYear) {
       throw AppError.notFound("Khong tim thay academic year.", { id: academicYearId }, "ACADEMIC_YEAR_NOT_FOUND");
+    }
+
+    const actorRole = String(actor?.role ?? "").trim().toUpperCase();
+    if (actorRole === "ADMIN") {
+      return;
     }
 
     const isExportAllowed = await this.closureService.isExportAllowedForAcademicYear(academicYearId);
@@ -97,9 +145,9 @@ export class ExportService {
     }
   }
 
-  async exportAcademicYearIdeasCsv(academicYearId) {
+  async exportAcademicYearIdeasCsv(academicYearId, actor = null) {
     const normalizedAcademicYearId = normalizeAcademicYearId(academicYearId);
-    await this.ensureExportAllowed(normalizedAcademicYearId);
+    await this.ensureExportAllowed(normalizedAcademicYearId, actor);
 
     const ideas = await this.ideaRepo.findByAcademicYear(normalizedAcademicYearId);
     const rows = await Promise.all(
@@ -115,9 +163,16 @@ export class ExportService {
           title: idea?.title || "",
           description: idea?.description || "",
           isAnonymous: Boolean(idea?.isAnonymous),
+          academicYearId: extractIdentifier(idea?.academicYearId),
+          academicYearName: readRefField(idea?.academicYearId, "name"),
           categoryId: extractIdentifier(idea?.categoryId),
+          categoryName: readRefField(idea?.categoryId, "name"),
           departmentId: extractIdentifier(idea?.departmentId),
+          departmentCode: readRefField(idea?.departmentId, "code"),
+          departmentName: readRefField(idea?.departmentId, "name"),
           authorId: extractIdentifier(idea?.authorId),
+          authorDisplayName: readRefField(idea?.authorId, "displayName"),
+          authorRole: readRefField(idea?.authorId, "role"),
           createdAt: idea?.createdAt ? new Date(idea.createdAt).toISOString() : "",
           updatedAt: idea?.updatedAt ? new Date(idea.updatedAt).toISOString() : "",
           viewCount: Number(idea?.viewCount ?? 0),
@@ -135,9 +190,16 @@ export class ExportService {
       "title",
       "description",
       "isAnonymous",
+      "academicYearId",
+      "academicYearName",
       "categoryId",
+      "categoryName",
       "departmentId",
+      "departmentCode",
+      "departmentName",
       "authorId",
+      "authorDisplayName",
+      "authorRole",
       "createdAt",
       "updatedAt",
       "viewCount",
@@ -154,9 +216,9 @@ export class ExportService {
     };
   }
 
-  async exportAcademicYearDocumentsZip(academicYearId) {
+  async exportAcademicYearDocumentsZip(academicYearId, actor = null) {
     const normalizedAcademicYearId = normalizeAcademicYearId(academicYearId);
-    await this.ensureExportAllowed(normalizedAcademicYearId);
+    await this.ensureExportAllowed(normalizedAcademicYearId, actor);
 
     const ideas = await this.ideaRepo.findByAcademicYear(normalizedAcademicYearId);
     const ideaIds = ideas.map((idea) => extractIdentifier(idea?.id ?? idea?._id)).filter(Boolean);
@@ -201,34 +263,60 @@ export class ExportService {
     };
   }
 
-  async exportAcademicYearCommentsCsv(academicYearId) {
+  async exportAcademicYearCommentsCsv(academicYearId, actor = null) {
     const normalizedAcademicYearId = normalizeAcademicYearId(academicYearId);
-    await this.ensureExportAllowed(normalizedAcademicYearId);
+    await this.ensureExportAllowed(normalizedAcademicYearId, actor);
 
     const ideas = await this.ideaRepo.findByAcademicYear(normalizedAcademicYearId);
     const ideaIds = ideas.map((idea) => extractIdentifier(idea?.id ?? idea?._id)).filter(Boolean);
     const comments = ideaIds.length > 0 ? await this.commentRepo.findByIdeaIds(ideaIds) : [];
+    const ideasById = new Map(ideas.map((idea) => [extractIdentifier(idea?.id ?? idea?._id), idea]));
+    const commentsById = new Map(comments.map((comment) => [extractIdentifier(comment?.id ?? comment?._id), comment]));
 
-    const rows = comments.map((comment) => ({
-      commentId: extractIdentifier(comment?.id ?? comment?._id),
-      ideaId: extractIdentifier(comment?.ideaId),
-      authorId: extractIdentifier(comment?.authorId),
-      authorName: comment?.authorId?.displayName ?? "",
-      content: comment?.content ?? "",
-      isAnonymous: Boolean(comment?.isAnonymous),
-      parentCommentId: extractIdentifier(comment?.parentCommentId),
-      createdAt: comment?.createdAt ? new Date(comment.createdAt).toISOString() : "",
-      updatedAt: comment?.updatedAt ? new Date(comment.updatedAt).toISOString() : "",
-    }));
+    const rows = comments.map((comment) => {
+      const commentId = extractIdentifier(comment?.id ?? comment?._id);
+      const ideaId = extractIdentifier(comment?.ideaId);
+      const parentCommentId = extractIdentifier(comment?.parentCommentId);
+      const parentComment = parentCommentId ? commentsById.get(parentCommentId) : null;
+      const idea = ideaId ? ideasById.get(ideaId) : null;
+
+      return {
+        commentId,
+        ideaId,
+        ideaTitle: idea?.title ?? "",
+        ideaCategoryName: readRefField(idea?.categoryId, "name"),
+        ideaDepartmentCode: readRefField(idea?.departmentId, "code"),
+        ideaDepartmentName: readRefField(idea?.departmentId, "name"),
+        ideaAcademicYearName: readRefField(idea?.academicYearId, "name"),
+        authorId: extractIdentifier(comment?.authorId),
+        authorName: comment?.authorId?.displayName ?? "",
+        authorEmail: readRefField(comment?.authorId, "email"),
+        authorRole: readRefField(comment?.authorId, "role"),
+        content: comment?.content ?? "",
+        isAnonymous: Boolean(comment?.isAnonymous),
+        parentCommentId,
+        parentCommentContent: parentComment?.content ?? "",
+        createdAt: comment?.createdAt ? new Date(comment.createdAt).toISOString() : "",
+        updatedAt: comment?.updatedAt ? new Date(comment.updatedAt).toISOString() : "",
+      };
+    });
 
     const headers = [
       "commentId",
       "ideaId",
+      "ideaTitle",
+      "ideaCategoryName",
+      "ideaDepartmentCode",
+      "ideaDepartmentName",
+      "ideaAcademicYearName",
       "authorId",
       "authorName",
+      "authorEmail",
+      "authorRole",
       "content",
       "isAnonymous",
       "parentCommentId",
+      "parentCommentContent",
       "createdAt",
       "updatedAt",
     ];
@@ -239,9 +327,9 @@ export class ExportService {
     };
   }
 
-  async exportAcademicYearUsersCsv(academicYearId) {
+  async exportAcademicYearUsersCsv(academicYearId, actor = null) {
     const normalizedAcademicYearId = normalizeAcademicYearId(academicYearId);
-    await this.ensureExportAllowed(normalizedAcademicYearId);
+    await this.ensureExportAllowed(normalizedAcademicYearId, actor);
 
     const users = await this.staffRepo.findAllForExport();
     const rows = users.map((user) => ({
@@ -251,6 +339,7 @@ export class ExportService {
       role: user?.role ?? "",
       status: user?.status ?? "",
       departmentId: extractIdentifier(user?.departmentId),
+      departmentCode: user?.departmentId?.code ?? "",
       departmentName: user?.departmentId?.name ?? "",
       createdAt: user?.createdAt ? new Date(user.createdAt).toISOString() : "",
       updatedAt: user?.updatedAt ? new Date(user.updatedAt).toISOString() : "",
@@ -263,6 +352,7 @@ export class ExportService {
       "role",
       "status",
       "departmentId",
+      "departmentCode",
       "departmentName",
       "createdAt",
       "updatedAt",
@@ -274,4 +364,3 @@ export class ExportService {
     };
   }
 }
-

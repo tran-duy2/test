@@ -1,6 +1,6 @@
 import type { CSSProperties, FormEvent } from 'react'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { api } from '../services/api'
 import { setAuthSession, type AuthUser } from '../utils/auth'
 import ThemeToggle from '../components/ThemeToggle'
@@ -154,12 +154,9 @@ export default function Login() {
                       Keep me logged in
                     </span>
                   </label>
-                  <a
-                    href="/forgot-password"
-                    className="text-sm font-medium text-primary hover:text-blue-700 dark:hover:text-blue-400 transition-colors"
-                  >
-                    Forgot password?
-                  </a>
+                  <span className="text-sm font-medium text-[#9ca3af]">
+                    Contact admin if you forget password
+                  </span>
                 </div>
 
                 {/* Submit Button */}
@@ -177,9 +174,6 @@ export default function Login() {
               {/* Footer Info */}
               <div className="mt-6 border-t border-gray-100 pt-4 dark:border-gray-700">
                 <div className="flex flex-col items-center justify-center gap-3">
-                  <p className="text-sm text-[#616f89]">
-                    No account yet? <Link className="text-primary" to="/register">Register</Link>
-                  </p>
                   <p className="text-xs text-[#616f89] dark:text-gray-500 text-center">
                     © 2026 University Name. All rights reserved.
                   </p>

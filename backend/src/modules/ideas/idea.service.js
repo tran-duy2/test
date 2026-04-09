@@ -7,7 +7,9 @@ import { categoryRepo as defaultCategoryRepo } from "../taxonomy/category.repo.j
 import { voteRepo as defaultVoteRepo } from "./vote.repo.js";
 import { staffRepo as defaultStaffRepo } from "../organizational-directory/staff.repo.js";
 import { departmentRepo as defaultDepartmentRepo } from "../organizational-directory/department.repo.js";
+import { academicYearRepo as defaultAcademicYearRepo } from "../governance/academic-year.repo.js";
 import { ClosureService } from "../governance/closure.service.js";
+import { ERROR_CODES } from "../../shared/errors/error-codes.js";
 
 const TITLE_MAX_LENGTH = 150;
 const DESCRIPTION_MAX_LENGTH = 5000;
@@ -37,31 +39,64 @@ throw AppError.badRequest(
 return normalized;
 }
 
-function normalizeCategoryIds(value, fallbackCategoryId = undefined) {
-const source = value ?? fallbackCategoryId;
+function normalizeSingleCategoryId(categoryIdValue, categoryIdsValue = undefined) {
+  const hasCategoryId =
+    categoryIdValue !== undefined && categoryIdValue !== null && String(categoryIdValue).trim() !== "";
+  const hasCategoryIds =
+    categoryIdsValue !== undefined &&
+    categoryIdsValue !== null &&
+    !(Array.isArray(categoryIdsValue) && categoryIdsValue.length === 0);
 
-if (source === undefined || source === null || source === "") {
-throw AppError.badRequest("Truong categoryIds la bat buoc.", { field: "categoryIds" }, "VALIDATION_ERROR");
-}
+  let normalizedCategoryId = null;
+  if (hasCategoryId) {
+    if (Array.isArray(categoryIdValue)) {
+      throw AppError.badRequest(
+        "Moi idea chi duoc gan duy nhat 1 category.",
+        { field: "categoryId" },
+        "VALIDATION_ERROR"
+      );
+    }
+    normalizedCategoryId = String(categoryIdValue).trim();
+  }
 
-const rawList = Array.isArray(source) ? source : [source];
-const normalized = [...new Set(rawList.map((item) => String(item).trim()).filter(Boolean))];
+  let normalizedFromLegacy = null;
+  if (hasCategoryIds) {
+    const rawList = Array.isArray(categoryIdsValue) ? categoryIdsValue : [categoryIdsValue];
+    const normalizedList = [...new Set(rawList.map((item) => String(item).trim()).filter(Boolean))];
+    if (normalizedList.length > 1) {
+      throw AppError.badRequest(
+        "Moi idea chi duoc gan duy nhat 1 category.",
+        { field: "categoryIds" },
+        "VALIDATION_ERROR"
+      );
+    }
+    if (normalizedList.length === 1) {
+      normalizedFromLegacy = normalizedList[0];
+    }
+  }
 
-if (normalized.length === 0) {
-throw AppError.badRequest("Truong categoryIds la bat buoc.", { field: "categoryIds" }, "VALIDATION_ERROR");
-}
+  const normalized = normalizedCategoryId ?? normalizedFromLegacy;
+  if (!normalized) {
+    throw AppError.badRequest("Truong categoryId la bat buoc.", { field: "categoryId" }, "VALIDATION_ERROR");
+  }
 
-for (const categoryId of normalized) {
-if (!mongoose.isValidObjectId(categoryId)) {
-throw AppError.badRequest(
-"Truong categoryIds khong hop le.",
-{ field: "categoryIds", value: categoryId },
-"INVALID_IDENTIFIER"
-);
-}
-}
+  if (!mongoose.isValidObjectId(normalized)) {
+    throw AppError.badRequest(
+      "Truong categoryId khong hop le.",
+      { field: "categoryId", value: normalized },
+      "INVALID_IDENTIFIER"
+    );
+  }
 
-return normalized;
+  if (normalizedCategoryId && normalizedFromLegacy && normalizedCategoryId !== normalizedFromLegacy) {
+    throw AppError.badRequest(
+      "Gia tri categoryId va categoryIds khong dong nhat.",
+      { categoryId: normalizedCategoryId, categoryIds: normalizedFromLegacy },
+      "VALIDATION_ERROR"
+    );
+  }
+
+  return normalized;
 }
 
 function normalizeBoolean(value, field, defaultValue = false) {
@@ -178,7 +213,18 @@ function extractIdentifier(value) {
   if (typeof value === "object" && value._id) {
     return String(value._id);
   }
-  return String(value);
+return String(value);
+}
+
+function ensureCanSubmitIdea(actor) {
+  const role = String(actor?.role ?? "").trim();
+  if (role === "ADMIN" || role === "QA_MANAGER" || role === "QA_COORDINATOR") {
+    throw AppError.forbidden(
+      "Admin, QA Manager va QA Coordinator khong duoc phep nop idea.",
+      { role },
+      "ADMIN_IDEA_SUBMISSION_BLOCKED"
+    );
+  }
 }
 
 function toPlainObject(document) {
@@ -210,9 +256,9 @@ attachmentStorage = defaultAttachmentStorage,
 categoryRepo = defaultCategoryRepo,
 staffRepo = defaultStaffRepo,
 departmentRepo = defaultDepartmentRepo,
+academicYearRepo = defaultAcademicYearRepo,
 closureService = new ClosureService(),
     viewService = null,
-    mailerService = null,
     notificationService = null,
 } = {}) {
 this.ideaRepo = ideaRepo;
@@ -222,9 +268,9 @@ this.attachmentStorage = attachmentStorage;
 this.categoryRepo = categoryRepo;
 this.staffRepo = staffRepo;
 this.departmentRepo = departmentRepo;
+this.academicYearRepo = academicYearRepo;
 this.closureService = closureService;
     this.viewService = viewService;
-    this.mailerService = mailerService;
     this.notificationService = notificationService;
 }
 
@@ -284,6 +330,23 @@ name: plain.name,
 };
 }
 
+serializeAcademicYear(academicYear) {
+const plain = toPlainObject(academicYear);
+
+if (!plain) {
+return null;
+}
+
+return {
+id: plain.id,
+name: plain.name ?? null,
+startDate: plain.startDate ?? null,
+closureDate: plain.closureDate ?? null,
+finalClosureDate: plain.finalClosureDate ?? null,
+isActive: Boolean(plain.isActive),
+};
+}
+
 canRevealAnonymousIdentity(viewerContext) {
 const viewerRole = String(viewerContext?.role ?? "").trim();
 return ANONYMOUS_VIEWER_ROLES.has(viewerRole);
@@ -295,16 +358,15 @@ const serializedAttachments = attachments.map((attachment) => this.serializeAtta
 const attachmentCount =
 serializedAttachments.length > 0 ? serializedAttachments.length : Number(serializedIdea?.attachmentCount ?? 0);
 const shouldRevealIdentity = !serializedIdea?.isAnonymous || this.canRevealAnonymousIdentity(viewerContext);
-const serializedCategories = Array.isArray(serializedIdea?.categoryIds)
-? serializedIdea.categoryIds.map((category) => this.serializeCategory(category)).filter(Boolean)
-: [];
 const fallbackCategory = this.serializeCategory(serializedIdea.categoryId);
-const categories = serializedCategories.length > 0 ? serializedCategories : fallbackCategory ? [fallbackCategory] : [];
+const categories = fallbackCategory ? [fallbackCategory] : [];
 const response = {
 id: serializedIdea.id,
 title: serializedIdea.title,
 description: serializedIdea.description,
 isAnonymous: Boolean(serializedIdea.isAnonymous),
+academicYearId: extractIdentifier(serializedIdea.academicYearId),
+academicYear: this.serializeAcademicYear(serializedIdea.academicYearId),
 createdAt: serializedIdea.createdAt,
 updatedAt: serializedIdea.updatedAt,
 attachmentCount,
@@ -362,46 +424,66 @@ async getMostViewed(query = {}, viewerContext = null) {
     const page = parsePositiveInteger(query.page, DEFAULT_PAGE);
     const categoryId = normalizeOptionalObjectId(query.categoryId, "categoryId");
     const departmentId = normalizeOptionalObjectId(query.departmentId, "departmentId");
+    const academicYearId = normalizeOptionalObjectId(query.academicYearId, "academicYearId");
     const { fromDate, toDate } = normalizeDateFilter(query);
     const result = await this.ideaRepo.findMostViewed({
       page,
       limit: GLOBAL_LIST_LIMIT,
       categoryId,
       departmentId,
+      academicYearId,
       fromDate,
       toDate,
     });
 
+    const ideaIds = result.items.map((idea) => extractIdentifier(idea?.id ?? idea?._id)).filter(Boolean);
+    const voteSummaries = await this.voteRepo.summarizeByIdeaIds(ideaIds);
+
     return {
       ...result,
-      items: result.items.map((idea) =>
-        this.serializeIdeaForRead(idea, { viewerContext, includeAttachments: false })
-      ),
+      items: result.items.map((idea) => {
+        const base = this.serializeIdeaForRead(idea, { viewerContext, includeAttachments: false });
+        const voteSummary = voteSummaries.get(String(base.id)) ?? { score: 0, upCount: 0, downCount: 0 };
+        return {
+          ...base,
+          upVotesCount: Number(voteSummary.upCount ?? 0),
+          downVotesCount: Number(voteSummary.downCount ?? 0),
+          score: Number(voteSummary.score ?? 0),
+          popularityScore: Number(voteSummary.score ?? 0),
+        };
+      }),
     };
   }
 async getMostPopular(query = {}, viewerContext = null) {
     const page = parsePositiveInteger(query.page, DEFAULT_PAGE);
     const categoryId = normalizeOptionalObjectId(query.categoryId, "categoryId");
     const departmentId = normalizeOptionalObjectId(query.departmentId, "departmentId");
+    const requestedAcademicYearId = normalizeOptionalObjectId(query.academicYearId, "academicYearId");
     const { fromDate, toDate } = normalizeDateFilter(query);
-    let activeAcademicYear = null;
-    try {
-      activeAcademicYear = await this.closureService.getActiveAcademicYearOrThrow();
-    } catch (error) {
-      // Keep feed usable when admin has not configured an active academic year yet.
-      if (error?.code === "NO_ACTIVE_ACADEMIC_YEAR") {
-        return {
-          items: [],
-          page,
-          limit: GLOBAL_LIST_LIMIT,
-          total: 0,
-          totalPages: 1,
-        };
+    let targetAcademicYearId = requestedAcademicYearId;
+
+    if (!targetAcademicYearId) {
+      let activeAcademicYear = null;
+      try {
+        activeAcademicYear = await this.closureService.getActiveAcademicYearOrThrow();
+      } catch (error) {
+        // Keep feed usable when admin has not configured an active academic year yet.
+        if (error?.code === "NO_ACTIVE_ACADEMIC_YEAR") {
+          return {
+            items: [],
+            page,
+            limit: GLOBAL_LIST_LIMIT,
+            total: 0,
+            totalPages: 1,
+          };
+        }
+        throw error;
       }
-      throw error;
+      targetAcademicYearId = String(activeAcademicYear._id);
     }
+
     const result = await this.ideaRepo.findMostPopular({
-      academicYearId: String(activeAcademicYear._id),
+      academicYearId: targetAcademicYearId,
       page,
       limit: GLOBAL_LIST_LIMIT,
       categoryId,
@@ -445,15 +527,6 @@ throw AppError.notFound("Khong tim thay category.", { categoryId }, "CATEGORY_NO
 return category;
 }
 
-async ensureCategoriesExist(categoryIds = []) {
-const checks = await Promise.all(categoryIds.map((categoryId) => this.categoryRepo.findById(categoryId)));
-const missingIds = categoryIds.filter((_categoryId, index) => !checks[index]);
-
-if (missingIds.length > 0) {
-throw AppError.notFound("Khong tim thay category.", { categoryIds: missingIds }, "CATEGORY_NOT_FOUND");
-}
-}
-
 async getActiveStaff(actorId) {
 const staff = await this.staffRepo.findById(actorId);
 
@@ -476,6 +549,7 @@ async listGlobalIdeas(query = {}, viewerContext = null) {
 const page = parsePositiveInteger(query.page, DEFAULT_PAGE);
 const categoryId = normalizeOptionalObjectId(query.categoryId, "categoryId");
 const departmentId = normalizeOptionalObjectId(query.departmentId, "departmentId");
+const academicYearId = normalizeOptionalObjectId(query.academicYearId, "academicYearId");
 const { fromDate, toDate } = normalizeDateFilter(query);
 const result = await this.ideaRepo.findAll({
 page,
@@ -483,23 +557,81 @@ limit: GLOBAL_LIST_LIMIT,
 sort: { createdAt: -1 },
 categoryId,
 departmentId,
+academicYearId,
 fromDate,
 toDate,
 });
 
+const ideaIds = result.items.map((idea) => extractIdentifier(idea?.id ?? idea?._id)).filter(Boolean);
+const voteSummaries = await this.voteRepo.summarizeByIdeaIds(ideaIds);
+
 return {
 ...result,
-items: result.items.map((idea) =>
-this.serializeIdeaForRead(idea, { viewerContext, includeAttachments: false })
-),
+items: result.items.map((idea) => {
+  const base = this.serializeIdeaForRead(idea, { viewerContext, includeAttachments: false });
+  const voteSummary = voteSummaries.get(String(base.id)) ?? { score: 0, upCount: 0, downCount: 0 };
+  return {
+    ...base,
+    upVotesCount: Number(voteSummary.upCount ?? 0),
+    downVotesCount: Number(voteSummary.downCount ?? 0),
+    score: Number(voteSummary.score ?? 0),
+    popularityScore: Number(voteSummary.score ?? 0),
+  };
+}),
+};
+}
+
+async listMyIdeas(query = {}, viewerContext = null) {
+const actorId = normalizeActorId(viewerContext);
+const page = parsePositiveInteger(query.page, DEFAULT_PAGE);
+const categoryId = normalizeOptionalObjectId(query.categoryId, "categoryId");
+const departmentId = normalizeOptionalObjectId(query.departmentId, "departmentId");
+const academicYearId = normalizeOptionalObjectId(query.academicYearId, "academicYearId");
+const { fromDate, toDate } = normalizeDateFilter(query);
+const result = await this.ideaRepo.findAll({
+page,
+limit: GLOBAL_LIST_LIMIT,
+sort: { createdAt: -1 },
+categoryId,
+departmentId,
+academicYearId,
+authorId: actorId,
+fromDate,
+toDate,
+});
+
+const ideaIds = result.items.map((idea) => extractIdentifier(idea?.id ?? idea?._id)).filter(Boolean);
+const voteSummaries = await this.voteRepo.summarizeByIdeaIds(ideaIds);
+
+return {
+...result,
+items: result.items.map((idea) => {
+  const base = this.serializeIdeaForRead(idea, { viewerContext, includeAttachments: false });
+  const voteSummary = voteSummaries.get(String(base.id)) ?? { score: 0, upCount: 0, downCount: 0 };
+  return {
+    ...base,
+    upVotesCount: Number(voteSummary.upCount ?? 0),
+    downVotesCount: Number(voteSummary.downCount ?? 0),
+    score: Number(voteSummary.score ?? 0),
+    popularityScore: Number(voteSummary.score ?? 0),
+  };
+}),
 };
 }
 
 async getFeedFilters() {
-  const [categories, departments] = await Promise.all([
+  const [categories, departments, academicYears] = await Promise.all([
     this.categoryRepo.findAll({ page: 1, limit: 200, sort: { name: 1 } }),
     this.departmentRepo.findAll({ page: 1, limit: 200, sort: { name: 1 }, isActive: true }),
+    this.academicYearRepo.findAll({ page: 1, limit: 200, sort: { closureDate: -1, createdAt: -1 } }),
   ]);
+
+  const academicYearOptions = academicYears.items.map((item) => ({
+    id: String(item.id ?? item._id),
+    name: item.name,
+    isActive: item.isActive === true,
+    closureDate: item.closureDate ?? null,
+  }));
 
   return {
     categories: categories.items.map((item) => ({
@@ -510,7 +642,10 @@ async getFeedFilters() {
       id: String(item.id ?? item._id),
       code: item.code,
       name: item.name,
+      isActive: item.isActive !== false,
     })),
+    academicYears: academicYearOptions,
+    defaultAcademicYearId: academicYearOptions[0]?.id ?? null,
   };
 }
 async getIdeaDetail(id, viewerContext = null) {
@@ -545,9 +680,14 @@ const [summary, currentVote] = await Promise.all([
       mongoose.isValidObjectId(viewerId) ? this.voteRepo.findByIdeaAndVoter(id, viewerId) : Promise.resolve(null),
     ]);
 
+    const commentWindow = await this.closureService.getCommentWindowForAcademicYearOrThrow(
+      extractIdentifier(idea.academicYearId)
+    );
     const score = Number(summary.score ?? 0);
     return {
       ...this.serializeIdeaForRead(idea, { attachments, viewerContext }),
+      ideaClosureDate: commentWindow.closureDate,
+      commentClosureDate: commentWindow.finalClosureDate,
       myVote: currentVote?.type ?? null,
       upVotesCount: Number(summary.upCount ?? 0),
       downVotesCount: Number(summary.downCount ?? 0),
@@ -564,18 +704,19 @@ let idea = null;
 let movedFiles = [];
 
 try {
+ensureCanSubmitIdea(actor);
 const actorId = normalizeActorId(actor);
 const title = normalizeRequiredText(payload.title, "title", { maxLength: TITLE_MAX_LENGTH });
 const description = normalizeRequiredText(payload.description, "description", {
 maxLength: DESCRIPTION_MAX_LENGTH,
 });
-const categoryIds = normalizeCategoryIds(payload.categoryIds, payload.categoryId);
+const categoryId = normalizeSingleCategoryId(payload.categoryId, payload.categoryIds);
 const isAnonymous = normalizeBoolean(payload.isAnonymous, "isAnonymous", false);
 
 const [staff, activeAcademicYear] = await Promise.all([
 this.getActiveStaff(actorId),
 this.closureService.getActiveAcademicYearOrThrow(),
-this.ensureCategoriesExist(categoryIds),
+this.ensureCategoryExists(categoryId),
 ]);
 
 const now = new Date();
@@ -588,13 +729,10 @@ throw AppError.conflict(
 );
 }
 
-const primaryCategoryId = categoryIds[0];
-
 idea = await this.ideaRepo.create({
 title,
 description,
-categoryId: primaryCategoryId,
-categoryIds,
+categoryId,
 authorId: actorId,
 departmentId: extractDepartmentId(staff),
 academicYearId: String(activeAcademicYear._id),
@@ -654,7 +792,11 @@ if (!canManageAnyIdea && String(idea.authorId) !== actorId) {
 throw AppError.forbidden("Ban khong co quyen sua idea nay.", { id }, "FORBIDDEN");
 }
 
-const academicYear = await this.closureService.getAcademicYearByIdOrThrow(idea.academicYearId);
+const academicYear = await this.closureService.ensureAcademicYearActiveOrThrow(idea.academicYearId, {
+message: "Academic year cua idea nay dang INACTIVE, khong the sua idea.",
+code: ERROR_CODES.ACADEMIC_YEAR_INACTIVE,
+details: { ideaId: id, action: "UPDATE_IDEA" },
+});
 if (Date.now() > new Date(academicYear.closureDate).getTime()) {
 throw AppError.conflict("Da qua han sua idea.", { closureDate: academicYear.closureDate }, "IDEA_EDIT_CLOSED");
 }
@@ -672,10 +814,9 @@ if (payload.isAnonymous !== undefined) {
 patch.isAnonymous = normalizeBoolean(payload.isAnonymous, "isAnonymous", false);
 }
 if (payload.categoryIds !== undefined || payload.categoryId !== undefined) {
-const categoryIds = normalizeCategoryIds(payload.categoryIds, payload.categoryId);
-await this.ensureCategoriesExist(categoryIds);
-patch.categoryIds = categoryIds;
-patch.categoryId = categoryIds[0];
+const categoryId = normalizeSingleCategoryId(payload.categoryId, payload.categoryIds);
+await this.ensureCategoryExists(categoryId);
+patch.categoryId = categoryId;
 }
 
 if (Object.keys(patch).length === 0) {
@@ -702,6 +843,11 @@ throw AppError.notFound("Khong tim thay idea.", { id }, "IDEA_NOT_FOUND");
 if (!canDeleteAnyIdea && String(idea.authorId) !== actorId) {
 throw AppError.forbidden("Ban khong co quyen xoa idea nay.", { id }, "FORBIDDEN");
 }
+await this.closureService.ensureAcademicYearActiveOrThrow(idea.academicYearId, {
+message: "Academic year cua idea nay dang INACTIVE, khong the xoa idea.",
+code: ERROR_CODES.ACADEMIC_YEAR_INACTIVE,
+details: { ideaId: id, action: "DELETE_IDEA" },
+});
 
 await Promise.all([this.attachmentRepo.deleteByIdeaId(id), this.ideaRepo.deleteById(id)]);
 }
@@ -746,33 +892,18 @@ await Promise.all([this.attachmentRepo.deleteByIdeaId(id), this.ideaRepo.deleteB
 
   async notifyCoordinatorForNewIdea({ idea, staff }) {
     const departmentId = staff?.departmentId?._id ?? staff?.departmentId ?? null;
-    if (!this.mailerService || !departmentId) {
+    if (!departmentId) {
       return;
     }
 
     try {
       const coordinator = await this.staffRepo.findCoordinatorByDepartment(departmentId, staff?.id ?? staff?._id);
-      if (!coordinator?.email) {
+      if (!coordinator) {
         return;
       }
 
       const ideaId = String(idea?.id ?? idea?._id ?? "");
       const authorName = staff?.displayName || staff?.email || "Staff";
-      const departmentName = staff?.departmentId?.name || "Department";
-      const subject = `[UniIdeas] New idea submitted in ${departmentName}`;
-      const text = [
-        `Hello ${coordinator.displayName || "QA Coordinator"},`,
-        "",
-        `${authorName} submitted a new idea in ${departmentName}.`,
-        `Title: ${idea?.title || "(No title)"}`,
-        `Idea ID: ${ideaId}`,
-      ].join("\n");
-
-      await this.mailerService.sendMail({
-        to: coordinator.email,
-        subject,
-        text,
-      });
 
       if (this.notificationService) {
         await this.notificationService.notifyUser({
@@ -785,7 +916,7 @@ await Promise.all([this.attachmentRepo.deleteByIdeaId(id), this.ideaRepo.deleteB
         });
       }
     } catch (error) {
-      console.error("Failed to send new idea notification email:", error);
+      console.error("Failed to create new idea notification:", error);
     }
   }
 }

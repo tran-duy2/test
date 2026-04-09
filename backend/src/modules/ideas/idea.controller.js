@@ -4,6 +4,7 @@ export class IdeaController {
     this.commentService = commentService;
     this.voteService = voteService;
     this.listGlobalIdeas = this.listGlobalIdeas.bind(this);
+    this.listMyIdeas = this.listMyIdeas.bind(this);
     this.getLatestIdeas = this.getLatestIdeas.bind(this);
     this.getLatestComments = this.getLatestComments.bind(this);
     this.getMostViewed = this.getMostViewed.bind(this);
@@ -24,6 +25,24 @@ export class IdeaController {
   async listGlobalIdeas(req, res, next) {
     try {
       const result = await this.ideaService.listGlobalIdeas(req.query || {}, req.user ?? null);
+
+      return res.status(200).json({
+        data: result.items,
+        meta: {
+          page: result.page,
+          limit: result.limit,
+          total: result.total,
+          totalPages: result.totalPages,
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+
+  async listMyIdeas(req, res, next) {
+    try {
+      const result = await this.ideaService.listMyIdeas(req.query || {}, req.user ?? null);
 
       return res.status(200).json({
         data: result.items,
@@ -263,19 +282,24 @@ export class IdeaController {
       if (payload.mimeType) {
         res.setHeader("Content-Type", payload.mimeType);
       }
-      if (payload.source?.driver === "local" && payload.source.filePath) {
-        return res.download(payload.source.filePath, payload.originalName);
+      const encodedFilename = encodeURIComponent(payload.originalName || "attachment");
+      res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodedFilename}`);
+      if (payload.source?.contentLength > 0) {
+        res.setHeader("Content-Length", String(payload.source.contentLength));
       }
 
-      if (payload.source?.driver === "s3" && payload.source.stream) {
-        const encodedFilename = encodeURIComponent(payload.originalName);
-        res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodedFilename}`);
-        if (payload.source.contentLength > 0) {
-          res.setHeader("Content-Length", String(payload.source.contentLength));
-        }
+      if (payload.source?.stream) {
         payload.source.stream.on("error", (streamError) => next(streamError));
         payload.source.stream.pipe(res);
         return;
+      }
+
+      if (payload.source?.driver === "local" && payload.source.filePath) {
+        return res.sendFile(payload.source.filePath, (sendFileError) => {
+          if (sendFileError) {
+            next(sendFileError);
+          }
+        });
       }
 
       return next(new Error("Attachment source is unavailable."));
